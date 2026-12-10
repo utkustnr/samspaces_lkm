@@ -37,6 +37,7 @@
 #include <linux/ipc_namespace.h>
 #include <linux/user_namespace.h>
 #include <linux/slab.h>
+#include <linux/rcupdate.h>
 #include <linux/sched/wake_q.h>
 #include <linux/sched/signal.h>
 #include <linux/sched/user.h>
@@ -1885,6 +1886,7 @@ out_filesystem:
 	unregister_filesystem(&mqueue_fs_type);
 	droid_lkm_mqueue_shim_retract();
 out_kmem:
+	rcu_barrier();
 	kmem_cache_destroy(mqueue_inode_cachep);
 	return error;
 }
@@ -1893,5 +1895,6 @@ void droid_lkm_mqueue_fs_exit(void)
 {
 	droid_lkm_retire_mq_sysctls(droid_lkm_ipcns_host_ns());
 	unregister_filesystem(&mqueue_fs_type);
+	rcu_barrier();
 	kmem_cache_destroy(mqueue_inode_cachep);
 }
