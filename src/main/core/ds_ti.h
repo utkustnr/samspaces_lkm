@@ -40,14 +40,11 @@ enum samspaces_lkm_field_id {
 	SAMSPACES_LKM_F_TASK_TASKS,
 	SAMSPACES_LKM_F_TASK_REAL_CRED,
 	SAMSPACES_LKM_F_TASK_CRED,
-	SAMSPACES_LKM_F_TASK_GROUP_LEADER,
-	SAMSPACES_LKM_F_TASK_REAL_PARENT,
 	SAMSPACES_LKM_F_TASK_SIGNAL,
 	SAMSPACES_LKM_F_TASK_SIGHAND,
 	SAMSPACES_LKM_F_TASK_MM,
 	SAMSPACES_LKM_F_TASK_FS,
 	SAMSPACES_LKM_F_TASK_FLAGS,
-	SAMSPACES_LKM_F_TASK_SE,
 	SAMSPACES_LKM_F_SEQ_FILE_BUF,
 	SAMSPACES_LKM_F_SEQ_FILE_COUNT,
 	SAMSPACES_LKM_F_SEQ_FILE_SIZE,
@@ -108,13 +105,24 @@ u32 samspaces_lkm_layout_type_size(enum samspaces_lkm_type_id id);
 bool samspaces_lkm_layout_ipcns_ok(u8 need);
 bool samspaces_lkm_layout_type_ok(enum samspaces_lkm_type_id id);
 
+// compact offset caches populated once at layout init for single-load hot paths
+extern u32 samspaces_lkm_live_offs[SAMSPACES_LKM_FIELD_COUNT];
+extern u32 samspaces_lkm_build_offs[SAMSPACES_LKM_FIELD_COUNT];
+
 // running kernel offset or 0 when refused
 // callers check samspaces_lkm_layout_ok() first
-u32 samspaces_lkm_layout_off(enum samspaces_lkm_field_id id);
-u32 samspaces_lkm_layout_build_off(enum samspaces_lkm_field_id id);
-bool samspaces_lkm_layout_ok(enum samspaces_lkm_field_id id);
+static inline u32 samspaces_lkm_layout_off(enum samspaces_lkm_field_id id)
+{
+	return (unsigned int)id < SAMSPACES_LKM_FIELD_COUNT ?
+		samspaces_lkm_live_offs[id] : 0;
+}
 
-// NULL when the field is refused
-void *samspaces_lkm_layout_ptr(void *base, enum samspaces_lkm_field_id id);
+static inline u32 samspaces_lkm_layout_build_off(enum samspaces_lkm_field_id id)
+{
+	return (unsigned int)id < SAMSPACES_LKM_FIELD_COUNT ?
+		samspaces_lkm_build_offs[id] : 0;
+}
+
+bool samspaces_lkm_layout_ok(enum samspaces_lkm_field_id id);
 
 #endif /* SAMSPACES_LKM_DS_TI_H */

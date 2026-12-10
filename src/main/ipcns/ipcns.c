@@ -429,7 +429,7 @@ bool samspaces_lkm_ipcns_is_ours(struct ipc_namespace *ns)
 	unsigned long flags;
 	bool found = false;
 
-	if (!ns || samspaces_lkm_ipcns_kernel_owned)
+	if (!ns || samspaces_lkm_ipcns_kernel_owned || ns == samspaces_lkm_ipcns_orig)
 		return false;
 	if (ns == samspaces_lkm_ipcns_host)
 		return true;
@@ -628,7 +628,10 @@ bool samspaces_lkm_ipcns_in_use(struct ipc_namespace *ns)
 
 struct ipc_namespace *samspaces_lkm_ipcns_current(void)
 {
-	return samspaces_lkm_ipcns_task_ns(current);
+	struct nsproxy *nsproxy = samspaces_lkm_task_nsproxy(current);
+	struct ipc_namespace *ns = nsproxy ? samspaces_lkm_nsproxy_ipc_ns(nsproxy) : NULL;
+
+	return ns ? ns : samspaces_lkm_ipcns_host;
 }
 
 static bool samspaces_lkm_ipcns_ids_used(struct ipc_namespace *ns)
@@ -722,6 +725,7 @@ int samspaces_lkm_ipcns_init(void)
 		samspaces_lkm_ipcns_exit();
 		return -ENODATA;
 	}
+	samspaces_lkm_ipcns_orig = samspaces_lkm_nsproxy_ipc_ns(samspaces_lkm_init_nsproxy);
 	/*
 	 * whether this kernel has ipc namespace wiring is a property of the running
 	 * kernel, not of the config this module was built with: stock GKI turns it

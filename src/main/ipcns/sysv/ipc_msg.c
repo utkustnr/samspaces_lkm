@@ -127,29 +127,21 @@ static void samspaces_lkm_msg_acct_exit(struct ipc_namespace *ns)
 static void samspaces_lkm_msg_acct_add(struct ipc_namespace *ns, long bytes, long hdrs)
 {
 	struct samspaces_lkm_msg_acct *a;
-	unsigned long irq;
+
+	if (!bytes && !hdrs)
+		return;
 
 	rcu_read_lock();
 	list_for_each_entry_rcu(a, &samspaces_lkm_msg_acct_list, list) {
 		if (a->ns != ns)
 			continue;
-		local_irq_save(irq);
-		atomic64_add(bytes, &a->bytes);
-		atomic64_add(hdrs, &a->hdrs);
-		local_irq_restore(irq);
+		if (bytes)
+			atomic64_add(bytes, &a->bytes);
+		if (hdrs)
+			atomic64_add(hdrs, &a->hdrs);
 		break;
 	}
 	rcu_read_unlock();
-}
-
-static void samspaces_lkm_msg_acct_bytes(struct ipc_namespace *ns, long bytes)
-{
-	samspaces_lkm_msg_acct_add(ns, bytes, 0);
-}
-
-static void samspaces_lkm_msg_acct_hdrs(struct ipc_namespace *ns, long hdrs)
-{
-	samspaces_lkm_msg_acct_add(ns, 0, hdrs);
 }
 
 static long samspaces_lkm_msg_acct_read(struct ipc_namespace *ns, bool bytes)
@@ -158,9 +150,12 @@ static long samspaces_lkm_msg_acct_read(struct ipc_namespace *ns, bool bytes)
 	long v = 0;
 
 	rcu_read_lock();
-	a = samspaces_lkm_msg_acct_get(ns);
-	if (a)
-		v = (long)atomic64_read(bytes ? &a->bytes : &a->hdrs);
+	list_for_each_entry_rcu(a, &samspaces_lkm_msg_acct_list, list) {
+		if (a->ns == ns) {
+			v = (long)atomic64_read(bytes ? &a->bytes : &a->hdrs);
+			break;
+		}
+	}
 	rcu_read_unlock();
 	return v;
 }
@@ -429,11 +424,15 @@ static void freeque(struct ipc_namespace *ns, struct kern_ipc_perm *ipcp)
 	wake_up_q(&wake_q);
 	rcu_read_unlock();
 
-	list_for_each_entry_safe(msg, t, &msq->q_messages, m_list) {
-		samspaces_lkm_msg_acct_hdrs(ns, -1);
-		free_msg(msg);
+	{
+		long hdrs = 0;
+
+		list_for_each_entry_safe(msg, t, &msq->q_messages, m_list) {
+			hdrs++;
+			free_msg(msg);
+		}
+		samspaces_lkm_msg_acct_add(ns, -(long)msq->q_cbytes, -hdrs);
 	}
-	samspaces_lkm_msg_acct_bytes(ns, -(long)msq->q_cbytes);
 	ipc_update_pid(&msq->q_lspid, NULL);
 	ipc_update_pid(&msq->q_lrpid, NULL);
 	ipc_rcu_putref(&msq->q_perm, msg_rcu_free);
@@ -1089,8 +1088,7 @@ static long do_msgsnd(int msqid, long mtype, void __user *mtext,
 		list_add_tail(&msg->m_list, &msq->q_messages);
 		msq->q_cbytes += msgsz;
 		msq->q_qnum++;
-		samspaces_lkm_msg_acct_bytes(ns, msgsz);
-		samspaces_lkm_msg_acct_hdrs(ns, 1);
+		samspaces_lkm_msg_acct_add(ns, msgsz, 1);
 	}
 
 	err = 0;
@@ -1314,8 +1312,7 @@ static long do_msgrcv(int msqid, void __user *buf, size_t bufsz, long msgtyp, in
 			msq->q_rtime = ktime_get_real_seconds();
 			ipc_update_pid(&msq->q_lrpid, task_tgid(current));
 			msq->q_cbytes -= msg->m_ts;
-			samspaces_lkm_msg_acct_bytes(ns, -(long)msg->m_ts);
-			samspaces_lkm_msg_acct_hdrs(ns, -1);
+			samspaces_lkm_msg_acct_add(ns, -(long)msg->m_ts, -1);
 			ss_wakeup(msq, &wake_q, false);
 
 			goto out_unlock0;

@@ -98,9 +98,13 @@ static bool samspaces_lkm_world_task(struct task_struct *t)
 	if (samspaces_lkm_pidns_is_ours(samspaces_lkm_nsproxy_pid_ns_for_children(nsp)))
 		return true;
 
-	if (samspaces_lkm_ipcns_is_ours(samspaces_lkm_nsproxy_ipc_ns(nsp)) &&
-	    !samspaces_lkm_ipcns_is_host(samspaces_lkm_nsproxy_ipc_ns(nsp)))
-		return true;
+	{
+		struct ipc_namespace *ins = samspaces_lkm_nsproxy_ipc_ns(nsp);
+
+		if (ins && !samspaces_lkm_ipcns_is_host(ins) &&
+		    samspaces_lkm_ipcns_is_ours(ins))
+			return true;
+	}
 	return false;
 }
 
@@ -1294,12 +1298,6 @@ static int samspaces_lkm_nsproxy_hook_install(void)
 	return 0;
 }
 
-struct samspaces_lkm_clone_args3 {
-	unsigned long long flags, pidfd, child_tid, parent_tid;
-	unsigned long long exit_signal, stack, stack_size, tls;
-	unsigned long long set_tid, set_tid_size, cgroup;
-};
-
 struct samspaces_lkm_clone_ctx {
 	struct nsproxy *priv;
 	unsigned long save_pid, save_ipc;
@@ -1452,23 +1450,20 @@ samspaces_lkm_sys_clone(const struct pt_regs *regs)
 
 static __nocfi noinline long samspaces_lkm_clone3_body(const struct pt_regs *regs)
 {
-	void __user *uargs = (void __user *)regs->regs[0];
+	u64 __user *uflags = (u64 __user *)regs->regs[0];
 	size_t usize = (size_t)regs->regs[1];
-	struct samspaces_lkm_clone_args3 ua, ua2;
 	struct samspaces_lkm_clone_ctx ctx;
+	u64 flags64, masked;
 	unsigned long flags;
-	size_t n;
 	int ret;
 
-	if (!uargs || usize < sizeof(unsigned long long))
+	if (!uflags || usize < sizeof(u64))
 		return samspaces_lkm_orig_clone3(regs);
 
-	n = usize < sizeof(ua) ? usize : sizeof(ua);
-	memset(&ua, 0, sizeof(ua));
-	if (copy_from_user(&ua, uargs, n))
+	if (get_user(flags64, uflags))
 		return samspaces_lkm_orig_clone3(regs);
 
-	flags = ua.flags;
+	flags = (unsigned long)flags64;
 	if (!samspaces_lkm_clone_ns_ready(flags))
 		return samspaces_lkm_orig_clone3(regs);
 	ret = samspaces_lkm_clone_ns_check(flags);
@@ -1479,15 +1474,14 @@ static __nocfi noinline long samspaces_lkm_clone3_body(const struct pt_regs *reg
 	if (ret)
 		return ret;
 
-	ua2 = ua;
-	ua2.flags = flags & ~samspaces_lkm_clone_ns_mask();
-	if (copy_to_user(uargs, &ua2, n)) {
+	masked = flags64 & ~(u64)samspaces_lkm_clone_ns_mask();
+	if (put_user(masked, uflags)) {
 		samspaces_lkm_clone_ctx_leave(&ctx);
 		return -EFAULT;
 	}
 
 	ret = samspaces_lkm_orig_clone3(regs);
-	(void)copy_to_user(uargs, &ua, n);
+	(void)put_user(flags64, uflags);
 
 	samspaces_lkm_clone_ctx_leave(&ctx);
 	return ret;

@@ -70,14 +70,11 @@ static struct ds_compat_field samspaces_lkm_fields[SAMSPACES_LKM_FIELD_COUNT] = 
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_TASKS, task_struct, tasks)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_REAL_CRED, task_struct, real_cred)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_CRED, task_struct, cred)
-	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_GROUP_LEADER, task_struct, group_leader)
-	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_REAL_PARENT, task_struct, real_parent)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_SIGNAL, task_struct, signal)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_SIGHAND, task_struct, sighand)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_MM, task_struct, mm)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_FS, task_struct, fs)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_FLAGS, task_struct, flags)
-	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_TASK_SE, task_struct, se)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_SEQ_FILE_BUF, seq_file, buf)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_SEQ_FILE_COUNT, seq_file, count)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_SEQ_FILE_SIZE, seq_file, size)
@@ -193,6 +190,8 @@ static void samspaces_lkm_layout_manual(struct ds_compat_layout *l)
 #endif
 
 static bool samspaces_lkm_layout_trusted_flag;
+u32 samspaces_lkm_live_offs[SAMSPACES_LKM_FIELD_COUNT];
+u32 samspaces_lkm_build_offs[SAMSPACES_LKM_FIELD_COUNT];
 
 static bool samspaces_lkm_layout_verified(u8 state)
 {
@@ -342,6 +341,14 @@ void samspaces_lkm_layout_init(void)
 #ifdef SAMSPACES_LKM_LAYOUT_MANUAL
 	samspaces_lkm_layout_manual(&samspaces_lkm_layout);
 #endif
+	{
+		unsigned int i;
+
+		for (i = 0; i < SAMSPACES_LKM_FIELD_COUNT; i++) {
+			samspaces_lkm_live_offs[i] = samspaces_lkm_fields[i].live;
+			samspaces_lkm_build_offs[i] = samspaces_lkm_fields[i].build;
+		}
+	}
 	samspaces_lkm_layout_trusted_flag = samspaces_lkm_layout_required_ok();
 	if (!samspaces_lkm_layout_trusted_flag)
 		samspaces_lkm_warn("layout: kernel owned fields are not verified, namespace features stay off\n");
@@ -378,21 +385,6 @@ void samspaces_lkm_layout_show(struct seq_file *m)
 	}
 }
 
-u32 samspaces_lkm_layout_build_off(enum samspaces_lkm_field_id id)
-{
-	if (id >= SAMSPACES_LKM_FIELD_COUNT)
-		return 0;
-
-	return samspaces_lkm_fields[id].build;
-}
-
-u32 samspaces_lkm_layout_off(enum samspaces_lkm_field_id id)
-{
-	if (id >= SAMSPACES_LKM_FIELD_COUNT)
-		return 0;
-	return samspaces_lkm_fields[id].live;
-}
-
 static bool samspaces_lkm_layout_state_ok(u8 state)
 {
 	return state == DS_COMPAT_OK || state == DS_COMPAT_VERIFIED ||
@@ -405,13 +397,6 @@ bool samspaces_lkm_layout_ok(enum samspaces_lkm_field_id id)
 	if (id >= SAMSPACES_LKM_FIELD_COUNT)
 		return false;
 	return samspaces_lkm_layout_state_ok(samspaces_lkm_fields[id].state);
-}
-
-void *samspaces_lkm_layout_ptr(void *base, enum samspaces_lkm_field_id id)
-{
-	if (!base || !samspaces_lkm_layout_ok(id))
-		return NULL;
-	return (char *)base + samspaces_lkm_layout_off(id);
 }
 
 u32 samspaces_lkm_layout_type_size(enum samspaces_lkm_type_id id)

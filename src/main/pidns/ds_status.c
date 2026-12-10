@@ -150,18 +150,23 @@ static __nocfi noinline void samspaces_lkm_status_append_block(struct seq_file *
 static bool samspaces_lkm_status_at(const char *buf, unsigned long count,
 				unsigned long *at)
 {
-	unsigned long i;
+	const char *p = buf;
+	const char *end = buf + count;
 
-	for (i = 0; i + 8 < count; i++) {
-		if (buf[i] != '\n' || memcmp(buf + i + 1, "Groups:", 7))
-			continue;
-		for (i++; i < count; i++) {
-			if (buf[i] == '\n') {
-				*at = i;
-				return true;
-			}
+	while (p + 8 < end) {
+		const char *nl = memchr(p, '\n', (size_t)(end - p - 8));
+
+		if (!nl)
+			return false;
+		if (!memcmp(nl + 1, "Groups:", 7)) {
+			const char *eol = memchr(nl + 8, '\n', (size_t)(end - (nl + 8)));
+
+			if (!eol)
+				return false;
+			*at = (unsigned long)(eol - buf);
+			return true;
 		}
-		break;
+		p = nl + 1;
 	}
 
 	return false;
@@ -174,10 +179,6 @@ static bool samspaces_lkm_status_insert(struct seq_file *m, struct task_struct *
 	char *buf;
 	unsigned long count, size, at;
 	int len;
-
-	len = samspaces_lkm_ns_block(block, sizeof(block), task, ns, pid);
-	if (len <= 0)
-		return false;
 
 	buf = *(char **)((char *)m + samspaces_lkm_sf_buf);
 	count = *(unsigned long *)((char *)m + samspaces_lkm_sf_count);
@@ -197,7 +198,15 @@ static bool samspaces_lkm_status_insert(struct seq_file *m, struct task_struct *
 		return false;
 	}
 
-	if (!samspaces_lkm_status_at(buf, count, &at) || count + len > size)
+	if (!samspaces_lkm_status_at(buf, count, &at))
+		return false;
+
+	/* kernel with CONFIG_PID_NS=y already emits NStgid right after Groups */
+	if (at + 8 <= count && !memcmp(buf + at + 1, "NStgid:", 7))
+		return true;
+
+	len = samspaces_lkm_ns_block(block, sizeof(block), task, ns, pid);
+	if (len <= 0 || count + len > size)
 		return false;
 
 	memmove(buf + at + len, buf + at, count - at);

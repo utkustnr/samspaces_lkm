@@ -295,7 +295,8 @@ bool samspaces_lkm_any_task_ns_refs(void)
 		task_unlock(t);
 
 		if (samspaces_lkm_pidns_is_ours(pns) ||
-		    (samspaces_lkm_ipcns_is_ours(ins) && !samspaces_lkm_ipcns_is_host(ins))) {
+		    (ins && !samspaces_lkm_ipcns_is_host(ins) &&
+		     samspaces_lkm_ipcns_is_ours(ins))) {
 			found = true;
 			goto out;
 		}
@@ -702,13 +703,21 @@ void samspaces_lkm_pidns_queue_zap(struct pid_namespace *ns)
  */
 __nocfi noinline void samspaces_lkm_pidns_exit_cleanup(struct task_struct *task)
 {
-	struct pid_namespace *ns = task_active_pid_ns(task);
+	struct pid_namespace *ns;
 
 	if (samspaces_lkm_task_ipc_exit_defer(task))
 		samspaces_lkm_reaper_wake();
 
-	if (!samspaces_lkm_pidns_is_ours(ns))
+	if (!atomic_read(&samspaces_lkm_pidns_cnt))
 		return;
+
+	rcu_read_lock();
+	ns = task_active_pid_ns(task);
+	if (!samspaces_lkm_pidns_is_ours(ns)) {
+		rcu_read_unlock();
+		return;
+	}
+	rcu_read_unlock();
 
 	samspaces_lkm_dbg("exit_ns: %s[%d] ns=%p reaper=%d\n",
 	       samspaces_lkm_task_comm(task), samspaces_lkm_task_pid(task), ns,
