@@ -931,10 +931,16 @@ static int droid_lkm_nsproxy_release_hooks_install(void)
 	}
 
 	if (droid_lkm_pidns_nsproxy_enabled()) {
+#ifdef DROID_LKM_NATIVE_PID
+		droid_native_nsproxy_set_free(droid_lkm_free_nsproxy_call);
+#endif
 		ret = ds_hook_install(&droid_lkm_free_nsproxy_hook, "free_nsproxy",
 				      "droid_lkm_free_nsproxy_wrap",
 				      (void **)&droid_lkm_free_nsproxy_orig);
 		if (ret) {
+#ifdef DROID_LKM_NATIVE_PID
+			droid_native_nsproxy_set_free(NULL);
+#endif
 			if (droid_lkm_do_exit_hook.live)
 				ds_hook_remove(&droid_lkm_do_exit_hook);
 			ds_hook_remove(&droid_lkm_exit_ns_hook);
@@ -942,9 +948,6 @@ static int droid_lkm_nsproxy_release_hooks_install(void)
 			droid_lkm_switch_orig = NULL;
 			return ret;
 		}
-#ifdef DROID_LKM_NATIVE_PID
-		droid_native_nsproxy_set_free(droid_lkm_free_nsproxy_call);
-#endif
 	}
 	return 0;
 }
@@ -1858,6 +1861,24 @@ void droid_lkm_slot_exit(void)
 	if (droid_lkm_orig_unshare || droid_lkm_unshare_hook.live) {
 		droid_lkm_slot_entry_remove(&droid_lkm_unshare_hook, __NR_unshare);
 		droid_lkm_orig_unshare = NULL;
+	}
+	if (droid_lkm_free_nsproxy_hook.live) {
+		ds_hook_remove(&droid_lkm_free_nsproxy_hook);
+		WRITE_ONCE(droid_lkm_free_nsproxy_orig,
+			   (typeof(droid_lkm_free_nsproxy_orig))
+			   droid_lkm_free_nsproxy_hook.addr);
+	}
+	if (droid_lkm_do_exit_hook.live) {
+		ds_hook_remove(&droid_lkm_do_exit_hook);
+		droid_lkm_do_exit_orig = NULL;
+	}
+	if (droid_lkm_exit_ns_hook.live) {
+		ds_hook_remove(&droid_lkm_exit_ns_hook);
+		droid_lkm_exit_ns_orig = NULL;
+	}
+	if (droid_lkm_switch_hook.live) {
+		ds_hook_remove(&droid_lkm_switch_hook);
+		droid_lkm_switch_orig = NULL;
 	}
 	droid_lkm_table_ro = false;
 	sc_exit();
