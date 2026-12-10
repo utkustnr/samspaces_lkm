@@ -105,13 +105,13 @@ ssize_t droid_lkm_misc_proc_read_text(char __user *ubuf, size_t count,
 	if (*ppos < 0)
 		return -EINVAL;
 
-	if (*ppos >= len)
+	if (len <= 0 || *ppos >= len)
 		return 0;
 
 	if (count > len - *ppos)
 		count = len - *ppos;
 
-	if (copy_to_user(ubuf + *ppos, text + *ppos, count))
+	if (copy_to_user(ubuf, text + *ppos, count))
 		return -EFAULT;
 
 	*ppos += count;
