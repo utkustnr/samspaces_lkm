@@ -119,6 +119,7 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     '    done',
     '    for f in "$MODDIR"/bin/"$FIRST_KMI"/droid_lkm.ko; do [ -f "$f" ] && MODS="droid_lkm"; break; done',
     '    for f in "$MODDIR"/bin/"$FIRST_KMI"/droid_lkm_vendor.ko; do [ -f "$f" ] && { MODS="${MODS:+$MODS }droid_lkm_vendor"; break; }; done',
+    '    for f in "$MODDIR"/bin/"$FIRST_KMI"/droid_lkm_misc.ko; do [ -f "$f" ] && { MODS="${MODS:+$MODS }droid_lkm_misc"; break; }; done',
     '    if [ -n "$MODS" ]; then',
     '      printf "modules=%s\\n" "$MODS" > "$DATA/config.conf" && chmod 0644 "$DATA/config.conf"',
     '    fi',
@@ -175,6 +176,8 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     'for p in /sys/module/droid_lkm/parameters/*; do [ -e "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
     'echo "###PHDROID:params_droid_lkm_vendor###"',
     'for p in /sys/module/droid_lkm_vendor/parameters/*; do [ -e "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
+    'echo "###PHDROID:params_droid_lkm_misc###"',
+    'for p in /sys/module/droid_lkm_misc/parameters/*; do [ -r "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
     'echo "###PHDROID:features###"',
     '[ -r /proc/droid_lkm/features ] && cat /proc/droid_lkm/features 2>/dev/null || true'
   ].join('\n');

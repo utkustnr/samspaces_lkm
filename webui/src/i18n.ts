@@ -203,6 +203,8 @@ export const I18N = {
     },
     vendorModLabel: '厂商兼容模块',
     vendorModDesc: '任务查找回退与边界修复',
+    miscModLabel: '扩展功能模块',
+    miscModDesc: 'devtmpfs 文件系统支持',
     commonParamsTitle: '常用参数',
     vendorParamsTitle: '厂商参数',
     diagParamsTitle: '诊断参数',
@@ -264,7 +266,8 @@ export const I18N = {
       sysvipc: 'SysV 进程通信',
       mqueue: 'POSIX 消息队列',
       procNspid: '进程视图与状态',
-      vendor: '厂商兼容'
+      vendor: '厂商兼容',
+      misc: 'devtmpfs 扩展'
     },
     badges: {
       module: '模块接管',
@@ -379,6 +382,8 @@ export const I18N = {
     },
     vendorModLabel: 'droid_lkm_vendor',
     vendorModDesc: 'Vendor task lookup and bounds fix',
+    miscModLabel: 'droid_lkm_misc',
+    miscModDesc: 'devtmpfs filesystem support',
     commonParamsTitle: 'Common parameters',
     vendorParamsTitle: 'Vendor parameters',
     diagParamsTitle: 'Diagnostic parameters',
@@ -440,7 +445,8 @@ export const I18N = {
       sysvipc: 'SysV IPC',
       mqueue: 'POSIX mqueue',
       procNspid: 'Proc NS & NSpid',
-      vendor: 'Vendor compat'
+      vendor: 'Vendor compat',
+      misc: 'devtmpfs (misc)'
     },
     badges: {
       module: 'module',

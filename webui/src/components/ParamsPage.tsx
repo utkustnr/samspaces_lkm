@@ -17,6 +17,7 @@ interface ParamsPageProps {
   effectiveMainDefs: Record<string, string>;
   modMainEnabled: boolean;
   modVendorEnabled: boolean;
+  modMiscEnabled: boolean;
   formMain: Record<string, string>;
   formVendor: Record<string, string>;
   extraParams: ExtraParam[];
@@ -25,6 +26,7 @@ interface ParamsPageProps {
   onSelectKmi: (kmi: string) => void;
   onToggleModMain: (v: boolean) => void;
   onToggleModVendor: (v: boolean) => void;
+  onToggleModMisc: (v: boolean) => void;
   onChangeMain: (key: string, val: string) => void;
   onChangeVendor: (key: string, val: string) => void;
   onAddExtra: () => void;
@@ -44,6 +46,7 @@ export function ParamsPage({
   effectiveMainDefs,
   modMainEnabled,
   modVendorEnabled,
+  modMiscEnabled,
   formMain,
   formVendor,
   extraParams,
@@ -52,6 +55,7 @@ export function ParamsPage({
   onSelectKmi,
   onToggleModMain,
   onToggleModVendor,
+  onToggleModMisc,
   onChangeMain,
   onChangeVendor,
   onAddExtra,
@@ -63,7 +67,11 @@ export function ParamsPage({
 }: ParamsPageProps) {
   const dict = getLangStrings(lang);
   const zh = lang === 'zh';
-  const availCount = snapshot.hasVendorKo ? 2 : 1;
+  const availCount = 1 + (snapshot.hasVendorKo ? 1 : 0) + (snapshot.hasMiscKo ? 1 : 0);
+  const allSelectedLoaded =
+    (!modMainEnabled || snapshot.loaded) &&
+    (!snapshot.hasVendorKo || !modVendorEnabled || snapshot.vendorLoaded) &&
+    (!snapshot.hasMiscKo || !modMiscEnabled || snapshot.miscLoaded);
   const availText = zh ? `${availCount} 个可用模块` : `${availCount} available`;
   const multiKmi = snapshot.kmis.length > 1;
 
@@ -216,6 +224,17 @@ export function ParamsPage({
             onChange={onToggleModVendor}
           />
         </div>
+        <div className="row">
+          <div className="row-info">
+            <div className="row-label">{dict.miscModLabel}</div>
+            <div className="row-desc">{dict.miscModDesc}</div>
+          </div>
+          <MduiSwitch
+            checked={snapshot.hasMiscKo && modMiscEnabled}
+            disabled={!snapshot.hasMiscKo}
+            onChange={onToggleModMisc}
+          />
+        </div>
       </div>
 
       <div className="card">
@@ -263,11 +282,16 @@ export function ParamsPage({
                   className="select-pill"
                   value={item.mod}
                   onChange={(e) =>
-                    onUpdateExtra(item.id, 'mod', e.target.value as 'droid_lkm' | 'droid_lkm_vendor')
+                    onUpdateExtra(
+                      item.id,
+                      'mod',
+                      e.target.value as 'droid_lkm' | 'droid_lkm_vendor' | 'droid_lkm_misc'
+                    )
                   }
                 >
                   <option value="droid_lkm">droid_lkm</option>
                   {snapshot.hasVendorKo && <option value="droid_lkm_vendor">droid_lkm_vendor</option>}
+                  {snapshot.hasMiscKo && <option value="droid_lkm_misc">droid_lkm_misc</option>}
                 </select>
                 <input
                   type="text"
@@ -304,7 +328,7 @@ export function ParamsPage({
           </mdui-button>
           <mdui-button
             variant="tonal"
-            disabled={snapshot.loaded || snapshot.meta.blocked || busy}
+            disabled={allSelectedLoaded || snapshot.meta.blocked || busy}
             onClick={onInstallOnce}
           >
             {dict.runTempBtn}

@@ -30,7 +30,7 @@ export interface ParamSpec {
 
 export interface ExtraParam {
   id: number;
-  mod: 'droid_lkm' | 'droid_lkm_vendor';
+  mod: 'droid_lkm' | 'droid_lkm_vendor' | 'droid_lkm_misc';
   key: string;
   val: string;
 }
@@ -107,9 +107,12 @@ export interface StatusSnapshot {
   loaded: boolean;
   vendorLoaded: boolean;
   hasVendorKo: boolean;
+  miscLoaded: boolean;
+  hasMiscKo: boolean;
   savedConfigText: string;
   activeMainParams: Record<string, string>;
   activeVendorParams: Record<string, string>;
+  activeMiscParams: Record<string, string>;
   features: FeaturesData | null;
 }
 
@@ -118,5 +121,6 @@ export interface SavedConfigMap {
   modules: string[];
   droid_lkm: string;
   droid_lkm_vendor: string;
+  droid_lkm_misc: string;
   raw: Record<string, string>;
 }

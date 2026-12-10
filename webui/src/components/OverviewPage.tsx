@@ -93,8 +93,22 @@ export function OverviewPage({
   if (snapshot.vendorLoaded) {
     loadedMods.push({ mod: 'droid_lkm_vendor' });
   }
+  if (snapshot.miscLoaded) {
+    loadedMods.push({ mod: 'droid_lkm_misc' });
+  }
 
   const parsedSaved = parseSavedConfig(snapshot.savedConfigText);
+  const allSavedLoaded =
+    parsedSaved.modules.length > 0 &&
+    parsedSaved.modules.every((m) =>
+      m === 'droid_lkm'
+        ? snapshot.loaded
+        : m === 'droid_lkm_vendor'
+          ? !snapshot.hasVendorKo || snapshot.vendorLoaded
+          : m === 'droid_lkm_misc'
+            ? !snapshot.hasMiscKo || snapshot.miscLoaded
+            : true
+    );
   const displayKmi = snapshot.meta.kmi || parsedSaved.kmi || snapshot.kmis[0] || 'unknown';
   const savedPills: { mod: string; val: string }[] = [];
   parsedSaved.modules.forEach((m) => {
@@ -263,7 +277,22 @@ export function OverviewPage({
           badge: snapshot.vendorLoaded
             ? { text: dict.badges.loaded, cls: 'chip-ok' }
             : { text: dict.badges.unloaded, cls: 'chip-muted' }
-        }
+        },
+        ...(snapshot.hasMiscKo || snapshot.miscLoaded
+          ? [
+              {
+                title: dict.subsystems.misc,
+                sub: snapshot.miscLoaded
+                  ? `devtmpfs=${snapshot.activeMiscParams.devtmpfs ?? '1'}`
+                  : zh
+                    ? '未加载'
+                    : 'not loaded',
+                badge: snapshot.miscLoaded
+                  ? { text: dict.badges.loaded, cls: 'chip-ok' }
+                  : { text: dict.badges.unloaded, cls: 'chip-muted' }
+              }
+            ]
+          : [])
       ]
     : [];
 
@@ -401,7 +430,7 @@ export function OverviewPage({
             doneLabel={dict.installedDone}
             disabled={snapshot.meta.blocked || !kmiConfirmed}
             busy={busy}
-            done={snapshot.loaded}
+            done={allSavedLoaded}
             pulseKey={installPulse}
             onConfirm={onInstallNow}
             onShortTap={onShortTapInstall}

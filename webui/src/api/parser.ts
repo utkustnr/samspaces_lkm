@@ -49,6 +49,7 @@ export function parseSavedConfig(text: string): SavedConfigMap {
     modules: (raw.modules || '').split(/\s+/).filter(Boolean),
     droid_lkm: raw.droid_lkm || '',
     droid_lkm_vendor: raw.droid_lkm_vendor || '',
+    droid_lkm_misc: raw.droid_lkm_misc || '',
     raw
   };
 }
@@ -240,7 +241,12 @@ export function parseStatusOutput(rawText: string): StatusSnapshot {
   const loaded = modLines.some((l) => /^droid_lkm\s/.test(l));
   const vendorLoaded = modLines.some((l) => /^droid_lkm_vendor\s/.test(l));
   const hasVendorKo = kos.includes('droid_lkm_vendor.ko');
-  const defaultConfig = hasVendorKo ? 'modules=droid_lkm droid_lkm_vendor' : 'modules=droid_lkm';
+  const miscLoaded = modLines.some((l) => /^droid_lkm_misc\s/.test(l));
+  const hasMiscKo = kos.includes('droid_lkm_misc.ko');
+  const defMods = ['droid_lkm'];
+  if (hasVendorKo) defMods.push('droid_lkm_vendor');
+  if (hasMiscKo) defMods.push('droid_lkm_misc');
+  const defaultConfig = `modules=${defMods.join(' ')}`;
   const rawConfig = (sections.config || []).join('\n').trim();
   const configText = /^modules=/m.test(rawConfig) ? rawConfig : defaultConfig;
   const pidBackends = (['main', 'native', 'both'].includes(metaKv.pid_backends || '')
@@ -264,9 +270,12 @@ export function parseStatusOutput(rawText: string): StatusSnapshot {
     loaded,
     vendorLoaded,
     hasVendorKo,
+    miscLoaded,
+    hasMiscKo,
     savedConfigText: configText,
     activeMainParams: parseSysParams((sections.params_droid_lkm || []).join('\n')),
     activeVendorParams: parseSysParams((sections.params_droid_lkm_vendor || []).join('\n')),
+    activeMiscParams: parseSysParams((sections.params_droid_lkm_misc || []).join('\n')),
     features: parseFeaturesText((sections.features || []).join('\n'))
   };
 }
