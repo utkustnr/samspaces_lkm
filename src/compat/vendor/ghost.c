@@ -354,7 +354,7 @@ int dlc_ghost_init(void)
 	 * kernel stack is gone. judge the entry first and refuse a shape the
 	 * engine cannot drive, the feature degrades instead of panicking
 	 */
-	{
+	if (!ds_hook_kprobe_only()) {
 		struct hk_inspect_info info = HK_INSPECT_INIT;
 
 		if (!hk_inspect("find_task_by_vpid", 0, HK_INSPECT_F_INLINE,
