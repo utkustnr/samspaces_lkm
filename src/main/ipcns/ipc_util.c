@@ -45,9 +45,11 @@
  */
 
 #include <linux/mm.h>
+#include "ds.h"
 #include "ds_ipc_compat.h"
 #include "ds_ksym.h"
 #include "ds_ipcns.h"
+#include "ds_pidns.h"
 #include <linux/shm.h>
 #include <linux/init.h>
 #include <linux/msg.h>
@@ -102,6 +104,7 @@ struct ipc_proc_iface {
 static struct {
 	const char *path;
 	struct proc_dir_entry *pde;
+	struct ipc_proc_iface *iface;
 } samspaces_lkm_ipc_proc_slots[] = {
 	{ .path = "sysvipc/msg" },
 	{ .path = "sysvipc/sem" },
@@ -120,6 +123,8 @@ void samspaces_lkm_ipc_proc_exit(void)
 			continue;
 		proc_remove(samspaces_lkm_ipc_proc_slots[i].pde);
 		samspaces_lkm_ipc_proc_slots[i].pde = NULL;
+		kfree(samspaces_lkm_ipc_proc_slots[i].iface);
+		samspaces_lkm_ipc_proc_slots[i].iface = NULL;
 	}
 
 	if (samspaces_lkm_sysvipc_dir) {
@@ -217,8 +222,10 @@ void ipc_init_proc_interface(const char *path, const char *header,
 		return;
 	}
 
-	if (i < ARRAY_SIZE(samspaces_lkm_ipc_proc_slots))
+	if (i < ARRAY_SIZE(samspaces_lkm_ipc_proc_slots)) {
 		samspaces_lkm_ipc_proc_slots[i].pde = pde;
+		samspaces_lkm_ipc_proc_slots[i].iface = iface;
+	}
 }
 #endif
 
@@ -953,8 +960,8 @@ static int sysvipc_proc_open(struct inode *inode, struct file *file)
 		return -ENOMEM;
 
 	iter->iface = samspaces_lkm_pde_data(inode);
-	iter->ns    = get_ipc_ns(samspaces_lkm_ipcns_current());
-	iter->pid_ns = get_pid_ns(task_active_pid_ns(current));
+	iter->ns    = samspaces_lkm_ipcns_get(samspaces_lkm_ipcns_current());
+	iter->pid_ns = samspaces_lkm_pidns_get(task_active_pid_ns(current));
 
 	return 0;
 }
@@ -963,8 +970,8 @@ static int sysvipc_proc_release(struct inode *inode, struct file *file)
 {
 	struct seq_file *seq = file->private_data;
 	struct ipc_proc_iter *iter = seq->private;
-	put_ipc_ns(iter->ns);
-	put_pid_ns(iter->pid_ns);
+	samspaces_lkm_ipcns_put(iter->ns);
+	samspaces_lkm_pidns_put(iter->pid_ns);
 	return seq_release_private(inode, file);
 }
 

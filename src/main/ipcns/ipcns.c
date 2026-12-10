@@ -3,6 +3,7 @@
  * Copyright (C) 2006 Pavel Emelyanov <xemul@openvz.org> OpenVZ, SWsoft Inc.
  */
 
+#include <linux/atomic.h>
 #include <linux/module.h>
 #include <linux/ipc.h>
 #include <linux/msg.h>
@@ -40,9 +41,11 @@
 static inline refcount_t *samspaces_lkm_ipcns_refcount(struct ipc_namespace *ns)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
-	return &ns->ns.__ns_ref;
+	return &((struct ns_common *)samspaces_lkm_ipcns_field(
+		ns, SAMSPACES_LKM_F_IPC_NS_NS))->__ns_ref;
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
-	return &ns->ns.count;
+	return &((struct ns_common *)samspaces_lkm_ipcns_field(
+		ns, SAMSPACES_LKM_F_IPC_NS_NS))->count;
 #else
 	return &ns->count;
 #endif
@@ -58,6 +61,7 @@ struct samspaces_lkm_ipcns_entry {
 
 static LIST_HEAD(samspaces_lkm_ipcns_list);
 static DEFINE_SPINLOCK(samspaces_lkm_ipcns_lock);
+static atomic_t samspaces_lkm_ipcns_child_cnt = ATOMIC_INIT(0);
 static struct samspaces_lkm_ipcns_entry samspaces_lkm_ipcns_init_entry;
 
 static struct ipc_namespace *samspaces_lkm_ipcns_host;
@@ -371,6 +375,7 @@ __nocfi noinline struct ipc_namespace *samspaces_lkm_ipcns_create(void)
 
 	spin_lock_irq(&samspaces_lkm_ipcns_lock);
 	list_add_tail(&e->node, &samspaces_lkm_ipcns_list);
+	atomic_inc(&samspaces_lkm_ipcns_child_cnt);
 	spin_unlock_irq(&samspaces_lkm_ipcns_lock);
 
 	samspaces_lkm_dbg("ipcns %p created inum=%u\n", ns, ns->ns.inum);
@@ -422,7 +427,11 @@ bool samspaces_lkm_ipcns_is_ours(struct ipc_namespace *ns)
 	unsigned long flags;
 	bool found = false;
 
-	if (!ns)
+	if (!ns || samspaces_lkm_ipcns_kernel_owned)
+		return false;
+	if (ns == samspaces_lkm_ipcns_host)
+		return true;
+	if (!atomic_read(&samspaces_lkm_ipcns_child_cnt))
 		return false;
 
 	spin_lock_irqsave(&samspaces_lkm_ipcns_lock, flags);
@@ -459,27 +468,23 @@ struct ipc_namespace *samspaces_lkm_ipcns_get(struct ipc_namespace *ns)
 	return ns;
 }
 
+struct ipc_namespace *samspaces_lkm_ipcns_get_not_zero(struct ipc_namespace *ns)
+{
+	if (ns && !refcount_inc_not_zero(samspaces_lkm_ipcns_refcount(ns)))
+		return NULL;
+	return ns;
+}
+
 __nocfi noinline void samspaces_lkm_ipcns_put(struct ipc_namespace *ns)
 {
 	struct samspaces_lkm_ipcns_entry *e = NULL, *iter;
 	unsigned long flags;
-	bool kernel_owned = false;
 
 	if (!ns)
 		return;
 
-	spin_lock_irqsave(&samspaces_lkm_ipcns_lock, flags);
-	list_for_each_entry(iter, &samspaces_lkm_ipcns_list, node) {
-		if (iter->ns == ns) {
-			e = iter;
-			kernel_owned = iter->kernel_owned;
-			break;
-		}
-	}
-	spin_unlock_irqrestore(&samspaces_lkm_ipcns_lock, flags);
-
 	/* the kernel frees its own object, its put is the one that runs */
-	if (kernel_owned) {
+	if (samspaces_lkm_ipcns_kernel_owned) {
 		samspaces_lkm_put_ipcns_call(ns);
 		return;
 	}
@@ -491,19 +496,27 @@ __nocfi noinline void samspaces_lkm_ipcns_put(struct ipc_namespace *ns)
 	 * the last nsproxy that used it is gone, so nothing can reach it any more.
 	 * the host object is the one namespace the module itself owns
 	 */
-	if (ns == samspaces_lkm_ipcns_host || e == &samspaces_lkm_ipcns_init_entry) {
+	if (ns == samspaces_lkm_ipcns_host) {
 		samspaces_lkm_warn("ipcns %p: the host reference was dropped, keeping it\n",
 			       ns);
 		refcount_set(samspaces_lkm_ipcns_refcount(ns), 1);
 		return;
 	}
 
-	if (e) {
-		spin_lock_irqsave(&samspaces_lkm_ipcns_lock, flags);
-		list_del_init(&e->node);
-		spin_unlock_irqrestore(&samspaces_lkm_ipcns_lock, flags);
-		kfree(e);
+	spin_lock_irqsave(&samspaces_lkm_ipcns_lock, flags);
+	list_for_each_entry(iter, &samspaces_lkm_ipcns_list, node) {
+		if (iter->ns == ns) {
+			e = iter;
+			list_del_init(&e->node);
+			if (e != &samspaces_lkm_ipcns_init_entry && !e->kernel_owned)
+				atomic_dec(&samspaces_lkm_ipcns_child_cnt);
+			break;
+		}
 	}
+	spin_unlock_irqrestore(&samspaces_lkm_ipcns_lock, flags);
+
+	if (e && e != &samspaces_lkm_ipcns_init_entry)
+		kfree(e);
 
 	synchronize_rcu();
 	ds_free_ipc_ns(ns);
@@ -836,6 +849,9 @@ __nocfi noinline void samspaces_lkm_ipcns_exit(void)
 		}
 		e = list_first_entry(&samspaces_lkm_ipcns_list, struct samspaces_lkm_ipcns_entry, node);
 		list_del_init(&e->node);
+		if (!e->kernel_owned && e != &samspaces_lkm_ipcns_init_entry &&
+		    !samspaces_lkm_ipcns_is_host(e->ns))
+			atomic_dec(&samspaces_lkm_ipcns_child_cnt);
 		spin_unlock_irqrestore(&samspaces_lkm_ipcns_lock, flags);
 
 		if (e == &samspaces_lkm_ipcns_init_entry || samspaces_lkm_ipcns_is_host(e->ns)) {

@@ -13,6 +13,7 @@
 #include <linux/proc_ns.h>
 #include <linux/pid.h>
 #include <linux/pid_namespace.h>
+#include <linux/rcupdate.h>
 #include <linux/sched.h>
 #include <linux/slab.h>
 #include <linux/string.h>
@@ -119,12 +120,19 @@ samspaces_lkm_ns_lookup(struct inode *dir, struct dentry *dentry,
 						: &samspaces_lkm_ipcns_ops);
 	} else {
 		struct pid_namespace *ns;
+		bool ours;
 
-		ns = (kind == SAMSPACES_LKM_NS_PID_FOR_CHILDREN)
-			     ? samspaces_lkm_pidns_task_for_children(task)
-			     : task_active_pid_ns(task);
+		if (kind == SAMSPACES_LKM_NS_PID_FOR_CHILDREN) {
+			ns = samspaces_lkm_pidns_task_for_children(task);
+			ours = samspaces_lkm_pidns_is_ours(ns);
+		} else {
+			rcu_read_lock();
+			ns = task_active_pid_ns(task);
+			ours = samspaces_lkm_pidns_is_ours(ns);
+			rcu_read_unlock();
+		}
 
-		if (samspaces_lkm_pidns_is_ours(ns))
+		if (ours)
 			res = samspaces_lkm_ns_instantiate(
 				dentry, task,
 				(kind == SAMSPACES_LKM_NS_PID_FOR_CHILDREN)

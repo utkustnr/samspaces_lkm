@@ -200,7 +200,7 @@ static inline struct mqueue_inode_info *MQUEUE_I(struct inode *inode)
  */
 static inline struct ipc_namespace *__get_ns_from_inode(struct inode *inode)
 {
-	return get_ipc_ns(inode->i_sb->s_fs_info);
+	return samspaces_lkm_ipcns_get_not_zero(inode->i_sb->s_fs_info);
 }
 
 static struct ipc_namespace *get_ns_from_inode(struct inode *inode)
@@ -471,7 +471,7 @@ static void mqueue_fs_context_free(struct fs_context *fc)
 {
 	struct mqueue_fs_context *ctx = fc->fs_private;
 
-	put_ipc_ns(ctx->ipc_ns);
+	samspaces_lkm_ipcns_put(ctx->ipc_ns);
 	kfree(ctx);
 }
 
@@ -483,7 +483,7 @@ static int mqueue_init_fs_context(struct fs_context *fc)
 	if (!ctx)
 		return -ENOMEM;
 
-	ctx->ipc_ns = get_ipc_ns(samspaces_lkm_ipcns_current());
+	ctx->ipc_ns = samspaces_lkm_ipcns_get(samspaces_lkm_ipcns_current());
 	put_user_ns(fc->user_ns);
 	fc->user_ns = samspaces_lkm_get_user_ns(samspaces_lkm_ipcns_user_ns(ctx->ipc_ns));
 	fc->fs_private = ctx;
@@ -506,8 +506,8 @@ static __nocfi noinline struct vfsmount *mq_create_mount(struct ipc_namespace *n
 
 	ctx = fc->fs_private;
 	ctx->newns = true;
-	put_ipc_ns(ctx->ipc_ns);
-	ctx->ipc_ns = get_ipc_ns(ns);
+	samspaces_lkm_ipcns_put(ctx->ipc_ns);
+	ctx->ipc_ns = samspaces_lkm_ipcns_get(ns);
 	put_user_ns(fc->user_ns);
 	fc->user_ns = samspaces_lkm_get_user_ns(samspaces_lkm_ipcns_user_ns(ctx->ipc_ns));
 
@@ -589,7 +589,7 @@ static void mqueue_evict_inode(struct inode *inode)
 		info->ucounts = NULL;
 	}
 	if (ipc_ns)
-		put_ipc_ns(ipc_ns);
+		samspaces_lkm_ipcns_put(ipc_ns);
 }
 
 static int mqueue_create_attr(struct dentry *dentry, umode_t mode, void *arg)
@@ -628,7 +628,7 @@ static int mqueue_create_attr(struct dentry *dentry, umode_t mode, void *arg)
 		goto out_unlock;
 	}
 
-	put_ipc_ns(ipc_ns);
+	samspaces_lkm_ipcns_put(ipc_ns);
 	dir->i_size += DIRENT_SIZE;
 	samspaces_lkm_mq_inode_init_ts(dir);
 
@@ -638,7 +638,7 @@ static int mqueue_create_attr(struct dentry *dentry, umode_t mode, void *arg)
 out_unlock:
 	spin_unlock(&mq_lock);
 	if (ipc_ns)
-		put_ipc_ns(ipc_ns);
+		samspaces_lkm_ipcns_put(ipc_ns);
 	return error;
 }
 
@@ -1825,7 +1825,9 @@ int samspaces_lkm_mq_init_ns(struct ipc_namespace *ns)
 
 void samspaces_lkm_mq_clear_sbinfo(struct ipc_namespace *ns)
 {
+	spin_lock(&mq_lock);
 	samspaces_lkm_mq_ptr(ns)->mnt_sb->s_fs_info = NULL;
+	spin_unlock(&mq_lock);
 }
 
 int __init samspaces_lkm_mqueue_fs_init(void)
@@ -1893,7 +1895,16 @@ out_kmem:
 
 void samspaces_lkm_mqueue_fs_exit(void)
 {
-	samspaces_lkm_retire_mq_sysctls(samspaces_lkm_ipcns_host_ns());
+	struct ipc_namespace *host = samspaces_lkm_ipcns_host_ns();
+
+	if (host && samspaces_lkm_ipcns_mq_mnt(host)) {
+		samspaces_lkm_retire_mq_sysctls(host);
+		samspaces_lkm_mq_clear_sbinfo(host);
+		samspaces_lkm_mq_put_mnt(host);
+		samspaces_lkm_ipcns_set_mq_mnt(host, NULL);
+	} else if (host) {
+		samspaces_lkm_retire_mq_sysctls(host);
+	}
 	unregister_filesystem(&mqueue_fs_type);
 	rcu_barrier();
 	kmem_cache_destroy(mqueue_inode_cachep);

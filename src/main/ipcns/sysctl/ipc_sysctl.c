@@ -158,13 +158,14 @@ __nocfi noinline static int samspaces_lkm_ipc_auto_msgmni(SAMSPACES_LKM_CTL_TABL
 __nocfi noinline static int samspaces_lkm_ipc_sem_dointvec(SAMSPACES_LKM_CTL_TABLE *table, int write,
 				      void *buffer, size_t *lenp, loff_t *ppos)
 {
-	struct ipc_namespace *ns =
-		samspaces_lkm_ipc_ns_of(samspaces_lkm_ipc_data(table),
-				    SAMSPACES_LKM_F_IPC_NS_SEM_CTLS);
+	struct ctl_table copy = *table;
+	struct ipc_namespace *ns;
 	int ret, semmni;
 
+	copy.data = samspaces_lkm_ipc_data(table);
+	ns = samspaces_lkm_ipc_ns_of(copy.data, SAMSPACES_LKM_F_IPC_NS_SEM_CTLS);
 	semmni = ((int *)SAMSPACES_LKM_NS_FIELD(ns, SAMSPACES_LKM_F_IPC_NS_SEM_CTLS))[3];
-	ret = proc_dointvec(table, write, buffer, lenp, ppos);
+	ret = proc_dointvec(&copy, write, buffer, lenp, ppos);
 	if (!ret)
 		ret = sem_check_semmni(ns);
 	if (ret)

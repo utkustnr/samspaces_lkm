@@ -503,18 +503,23 @@ void samspaces_lkm_shm_destroy_orphaned(struct ipc_namespace *ns)
 /* Locking assumes this will only be called with task == current */
 void samspaces_lkm_exit_shm_impl(struct task_struct *task)
 {
+	struct list_head *clist = samspaces_lkm_task_shm_clist_peek(task);
+
+	if (!clist)
+		return;
+
 	for (;;) {
 		struct shmid_kernel *shp;
 		struct ipc_namespace *ns;
 
 		task_lock(task);
 
-		if (list_empty(samspaces_lkm_task_shm_clist(task))) {
+		if (list_empty(clist)) {
 			task_unlock(task);
 			break;
 		}
 
-		shp = list_first_entry(samspaces_lkm_task_shm_clist(task), struct shmid_kernel,
+		shp = list_first_entry(clist, struct shmid_kernel,
 				shm_clist);
 
 		/*
@@ -539,7 +544,7 @@ void samspaces_lkm_exit_shm_impl(struct task_struct *task)
 		 *    The refcount could be already 0. If it is 0, then
 		 *    the shm objects will be free by free_ipc_work().
 		 */
-		ns = get_ipc_ns_not_zero(ns);
+		ns = samspaces_lkm_ipcns_get_not_zero(ns);
 		if (!ns) {
 unlink_continue:
 			list_del_init(&shp->shm_clist);
@@ -592,7 +597,7 @@ unlink_continue:
 		}
 
 		up_write(&shm_ids(ns).rwsem);
-		put_ipc_ns(ns); /* paired with get_ipc_ns_not_zero */
+		samspaces_lkm_ipcns_put(ns); /* paired with samspaces_lkm_ipcns_get_not_zero */
 	}
 }
 
@@ -680,7 +685,7 @@ static int shm_release(struct inode *ino, struct file *file)
 {
 	struct shm_file_data *sfd = shm_file_data(file);
 
-	put_ipc_ns(sfd->ns);
+	samspaces_lkm_ipcns_put(sfd->ns);
 	fput(sfd->file);
 	shm_file_data(file) = NULL;
 	kfree(sfd);
@@ -767,6 +772,7 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
 	struct shmid_kernel *shp;
 	size_t numpages = (size + PAGE_SIZE - 1) >> PAGE_SHIFT;
 	struct file *file;
+	struct list_head *clist;
 	char name[13];
 	vm_flags_t acctflag = 0;
 
@@ -779,6 +785,11 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
 	if (samspaces_lkm_shm_tot(ns) + numpages < samspaces_lkm_shm_tot(ns) ||
 	    samspaces_lkm_shm_tot(ns) + numpages > samspaces_lkm_shm_ctlall(ns))
 		return -ENOSPC;
+
+	/* preallocate task_ipc before ipc_addid() enters RCU + spinlock context */
+	clist = samspaces_lkm_task_shm_clist(current);
+	if (unlikely(!clist))
+		return -ENOMEM;
 
 	shp = kmalloc(sizeof(*shp), GFP_KERNEL_ACCOUNT);
 	if (unlikely(!shp))
@@ -845,7 +856,7 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
 	shp->ns = ns;
 
 	task_lock(current);
-	list_add(&shp->shm_clist, samspaces_lkm_task_shm_clist(current));
+	list_add(&shp->shm_clist, clist);
 	task_unlock(current);
 
 	/*
@@ -1696,7 +1707,7 @@ long samspaces_lkm_do_shmat(int shmid, char __user *shmaddr, int shmflg,
 	}
 
 	sfd->id = shp->shm_perm.id;
-	sfd->ns = get_ipc_ns(ns);
+	sfd->ns = samspaces_lkm_ipcns_get(ns);
 	sfd->file = base;
 	sfd->vm_ops = NULL;
 	file->private_data = sfd;

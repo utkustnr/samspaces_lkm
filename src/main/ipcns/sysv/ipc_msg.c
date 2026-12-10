@@ -1508,4 +1508,5 @@ void msg_init(void)
 void ds_msg_exit_ns(struct ipc_namespace *ns)
 {
 	ds_free_ipcs(ns, &msg_ids(ns), freeque);
+	samspaces_lkm_msg_acct_exit(ns);
 }

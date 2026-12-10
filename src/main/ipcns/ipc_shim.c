@@ -4,6 +4,7 @@
  */
 
 
+#include <linux/atomic.h>
 #include <linux/kernel.h>
 #include <linux/slab.h>
 #include <linux/sched.h>
@@ -32,6 +33,7 @@ struct samspaces_lkm_task_ipc {
 
 static DEFINE_HASHTABLE(samspaces_lkm_task_ipc_ht, SAMSPACES_LKM_TASK_IPC_BITS);
 static DEFINE_SPINLOCK(samspaces_lkm_task_ipc_lock);
+static atomic_t samspaces_lkm_task_ipc_cnt = ATOMIC_INIT(0);
 
 static LIST_HEAD(samspaces_lkm_deferred_list);
 static DEFINE_SPINLOCK(samspaces_lkm_deferred_lock);
@@ -52,6 +54,9 @@ static struct samspaces_lkm_task_ipc *samspaces_lkm_task_ipc_get(struct task_str
 {
 	struct samspaces_lkm_task_ipc *e;
 	struct samspaces_lkm_task_ipc *dup;
+
+	if (!create && !atomic_read(&samspaces_lkm_task_ipc_cnt))
+		return NULL;
 
 	spin_lock(&samspaces_lkm_task_ipc_lock);
 	e = samspaces_lkm_task_ipc_find_locked(tsk);
@@ -75,6 +80,7 @@ static struct samspaces_lkm_task_ipc *samspaces_lkm_task_ipc_get(struct task_str
 		return dup;
 	}
 	hash_add(samspaces_lkm_task_ipc_ht, &e->node, (unsigned long)tsk);
+	atomic_inc(&samspaces_lkm_task_ipc_cnt);
 	spin_unlock(&samspaces_lkm_task_ipc_lock);
 
 	return e;
@@ -101,6 +107,9 @@ void *samspaces_lkm_task_undo_list(struct task_struct *tsk)
 	struct samspaces_lkm_task_ipc *e;
 	void *ul = NULL;
 
+	if (!atomic_read(&samspaces_lkm_task_ipc_cnt))
+		return NULL;
+
 	spin_lock(&samspaces_lkm_task_ipc_lock);
 	e = samspaces_lkm_task_ipc_find_locked(tsk);
 	if (e)
@@ -112,7 +121,7 @@ void *samspaces_lkm_task_undo_list(struct task_struct *tsk)
 
 void samspaces_lkm_task_undo_list_set(struct task_struct *tsk, void *ul)
 {
-	struct samspaces_lkm_task_ipc *e = samspaces_lkm_task_ipc_get(tsk, true);
+	struct samspaces_lkm_task_ipc *e = samspaces_lkm_task_ipc_get(tsk, ul != NULL);
 
 	if (e) {
 		spin_lock(&samspaces_lkm_task_ipc_lock);
@@ -129,23 +138,37 @@ struct list_head *samspaces_lkm_task_shm_clist(struct task_struct *tsk)
 	return e ? &e->shm_clist : NULL;
 }
 
+struct list_head *samspaces_lkm_task_shm_clist_peek(struct task_struct *tsk)
+{
+	struct samspaces_lkm_task_ipc *e = samspaces_lkm_task_ipc_get(tsk, false);
+
+	return e ? &e->shm_clist : NULL;
+}
+
 
 bool samspaces_lkm_task_ipc_exit_defer(struct task_struct *tsk)
 {
 	struct samspaces_lkm_task_ipc *e;
+	struct ipc_namespace *ns;
 	bool queued = false;
+
+	if (!atomic_read(&samspaces_lkm_task_ipc_cnt))
+		return false;
 
 	spin_lock(&samspaces_lkm_task_ipc_lock);
 	e = samspaces_lkm_task_ipc_find_locked(tsk);
 	if (e && !e->defer_queued) {
 		e->defer_queued = true;
-		e->exit_ns = samspaces_lkm_ipcns_task_ns(tsk);
 		queued = true;
 	}
 	spin_unlock(&samspaces_lkm_task_ipc_lock);
 
 	if (!queued)
 		return false;
+
+	/* capture and pin exit_ns outside task_ipc_lock to avoid ABBA with task_lock and UAF */
+	ns = samspaces_lkm_ipcns_task_ns(tsk);
+	e->exit_ns = samspaces_lkm_ipcns_get(ns);
 
 	get_task_struct(tsk);
 	spin_lock(&samspaces_lkm_deferred_lock);
@@ -186,9 +209,11 @@ void samspaces_lkm_task_ipc_deferred_run(void)
 		tsk = e->task;
 		samspaces_lkm_exit_sem_ns(tsk, e->exit_ns);
 		samspaces_lkm_exit_shm(tsk);
+		samspaces_lkm_ipcns_put(e->exit_ns);
 
 		spin_lock(&samspaces_lkm_task_ipc_lock);
 		hash_del(&e->node);
+		atomic_dec(&samspaces_lkm_task_ipc_cnt);
 		spin_unlock(&samspaces_lkm_task_ipc_lock);
 		kfree(e);
 		put_task_struct(tsk);

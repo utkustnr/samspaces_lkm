@@ -751,17 +751,25 @@ SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_switch_wrap(struct task_
 
 SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_exit_ns_wrap(struct task_struct *p)
 {
-	struct nsproxy *old = samspaces_lkm_task_nsproxy(p);
+	struct nsproxy *old;
 	struct ipc_namespace *ipc = NULL;
-	bool last = samspaces_lkm_nsproxy_last(old);
+	bool last;
 
-	if (last)
-		ipc = samspaces_lkm_nsproxy_ipc_ns(old);
 	samspaces_lkm_pidns_exit_cleanup(p);
+	old = samspaces_lkm_task_nsproxy(p);
+	last = samspaces_lkm_nsproxy_last(old);
+	if (last) {
+		ipc = samspaces_lkm_nsproxy_ipc_ns(old);
+		if (ipc && samspaces_lkm_ipcns_is_ours(ipc))
+			/* prevent switch_task_namespaces(p, NULL) inside exit from double-dropping */
+			samspaces_lkm_nsproxy_set_ipc_ns(old, NULL);
+		else
+			ipc = NULL;
+	}
 	ds_hook_call_orig(&samspaces_lkm_exit_ns_hook, samspaces_lkm_exit_ns_orig)(p);
 	ds_hook_leave(&samspaces_lkm_exit_ns_hook);
-	if (last)
-		samspaces_lkm_nsproxy_drop(ipc);
+	if (ipc)
+		samspaces_lkm_ipcns_put(ipc);
 }
 
 /*
@@ -955,7 +963,8 @@ __nocfi noinline int samspaces_lkm_cn_wrap(unsigned long flags, struct task_stru
 	if (!want_pid && !want_ipc) {
 		int ret = samspaces_lkm_cn_call(flags, tsk);
 
-		if (!ret)
+		if (!ret && !samspaces_lkm_cnn_hooked &&
+		    (flags & SAMSPACES_LKM_NS_FLAGS))
 			samspaces_lkm_nsproxy_hold(samspaces_lkm_task_nsproxy(tsk));
 		return ret;
 	}
@@ -966,7 +975,8 @@ __nocfi noinline int samspaces_lkm_cn_wrap(unsigned long flags, struct task_stru
 	if (!samspaces_lkm_gate_allow()) {
 		int ret = samspaces_lkm_cn_call(flags, tsk);
 
-		if (!ret)
+		if (!ret && !samspaces_lkm_cnn_hooked &&
+		    (flags & SAMSPACES_LKM_NS_FLAGS))
 			samspaces_lkm_nsproxy_hold(samspaces_lkm_task_nsproxy(tsk));
 		return ret;
 	}
@@ -1021,15 +1031,27 @@ __nocfi noinline int samspaces_lkm_cn_wrap(unsigned long flags, struct task_stru
 			return PTR_ERR(priv);
 		}
 		samspaces_lkm_ks.switch_task_namespaces(tsk, priv);
+		if (want_ipc)
+			samspaces_lkm_nsproxy_set_ipc_ns(priv, new_ipc);
+		else
+			samspaces_lkm_nsproxy_hold(priv);
+	} else {
+		struct nsproxy *nsp = samspaces_lkm_task_nsproxy(tsk);
+
+		if (want_ipc) {
+			struct ipc_namespace *old_ipc = samspaces_lkm_nsproxy_ipc_ns(nsp);
+
+			samspaces_lkm_nsproxy_set_ipc_ns(nsp, new_ipc);
+			if (samspaces_lkm_cnn_hooked)
+				samspaces_lkm_nsproxy_drop(old_ipc);
+		} else if (!samspaces_lkm_cnn_hooked) {
+			samspaces_lkm_nsproxy_hold(nsp);
+		}
 	}
 
 	if (want_pid)
 		samspaces_lkm_nsproxy_set_pid_ns_for_children(
 			samspaces_lkm_task_nsproxy(tsk), new_pid);
-	if (want_ipc)
-		samspaces_lkm_nsproxy_set_ipc_ns(samspaces_lkm_task_nsproxy(tsk), new_ipc);
-	else
-		samspaces_lkm_nsproxy_hold(samspaces_lkm_task_nsproxy(tsk));
 
 	samspaces_lkm_dbg("clone ns: flags=0x%lx pid=%d ipc=%d -> %p\n", flags,
 	       (int)want_pid, (int)want_ipc, samspaces_lkm_task_nsproxy(tsk));
@@ -1267,6 +1289,7 @@ struct samspaces_lkm_clone_args3 {
 struct samspaces_lkm_clone_ctx {
 	struct nsproxy *priv;
 	unsigned long save_pid, save_ipc;
+	bool want_ipc;
 };
 
 __nocfi noinline int samspaces_lkm_clone_ctx_enter(unsigned long flags,
@@ -1279,6 +1302,7 @@ __nocfi noinline int samspaces_lkm_clone_ctx_enter(unsigned long flags,
 	struct ipc_namespace *new_ipc = NULL;
 
 	ctx->priv = NULL;
+	ctx->want_ipc = want_ipc;
 
 	if (want_pid) {
 		struct pid_namespace *old;
@@ -1311,7 +1335,9 @@ __nocfi noinline int samspaces_lkm_clone_ctx_enter(unsigned long flags,
 		return PTR_ERR(ctx->priv);
 	}
 
-	samspaces_lkm_ks.switch_task_namespaces(current, ctx->priv);
+	/* hold parent ipc_ns before switching away from old nsproxy */
+	samspaces_lkm_nsproxy_hold(ctx->priv);
+	samspaces_lkm_nsproxy_switch(current, ctx->priv);
 	ctx->save_pid = (unsigned long)
 		samspaces_lkm_nsproxy_pid_ns_for_children(ctx->priv);
 	ctx->save_ipc = (unsigned long)samspaces_lkm_nsproxy_ipc_ns(ctx->priv);
@@ -1332,11 +1358,16 @@ __nocfi noinline void samspaces_lkm_clone_ctx_leave(struct samspaces_lkm_clone_c
 	priv2 = samspaces_lkm_cnn_direct(0, current, samspaces_lkm_current_user_ns(),
 				     samspaces_lkm_task_fs(current));
 	if (IS_ERR(priv2)) {
+		struct nsproxy *cur = samspaces_lkm_task_nsproxy(current);
+		struct ipc_namespace *drop_ipc = NULL;
+
+		if (ctx->want_ipc && samspaces_lkm_nsproxy_last(cur))
+			drop_ipc = samspaces_lkm_nsproxy_ipc_ns(cur);
 		samspaces_lkm_nsproxy_set_pid_ns_for_children(
-			samspaces_lkm_task_nsproxy(current),
-			(struct pid_namespace *)ctx->save_pid);
-		samspaces_lkm_nsproxy_set_ipc_ns(samspaces_lkm_task_nsproxy(current),
-			(struct ipc_namespace *)ctx->save_ipc);
+			cur, (struct pid_namespace *)ctx->save_pid);
+		samspaces_lkm_nsproxy_set_ipc_ns(
+			cur, (struct ipc_namespace *)ctx->save_ipc);
+		samspaces_lkm_nsproxy_drop(drop_ipc);
 		return;
 	}
 
@@ -1344,6 +1375,8 @@ __nocfi noinline void samspaces_lkm_clone_ctx_leave(struct samspaces_lkm_clone_c
 		(struct pid_namespace *)ctx->save_pid);
 	samspaces_lkm_nsproxy_set_ipc_ns(priv2,
 		(struct ipc_namespace *)ctx->save_ipc);
+	if (!ctx->want_ipc)
+		samspaces_lkm_nsproxy_hold(priv2);
 	samspaces_lkm_nsproxy_switch(current, priv2);
 }
 
