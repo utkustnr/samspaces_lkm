@@ -4,8 +4,8 @@
  */
 
 
-#ifndef DROID_LKM_PROC_INODE_H
-#define DROID_LKM_PROC_INODE_H
+#ifndef SAMSPACES_LKM_PROC_INODE_H
+#define SAMSPACES_LKM_PROC_INODE_H
 
 #include <linux/fs.h>
 #include <linux/pid.h>

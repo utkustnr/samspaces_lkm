@@ -33,11 +33,11 @@
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
 
-static int msg_max_limit_min = DROID_LKM_MIN_MSGMAX;
-static int msg_max_limit_max = DROID_LKM_HARD_MSGMAX;
+static int msg_max_limit_min = SAMSPACES_LKM_MIN_MSGMAX;
+static int msg_max_limit_max = SAMSPACES_LKM_HARD_MSGMAX;
 
-static int msg_maxsize_limit_min = DROID_LKM_MIN_MSGSIZEMAX;
-static int msg_maxsize_limit_max = DROID_LKM_HARD_MSGSIZEMAX;
+static int msg_maxsize_limit_min = SAMSPACES_LKM_MIN_MSGSIZEMAX;
+static int msg_maxsize_limit_max = SAMSPACES_LKM_HARD_MSGSIZEMAX;
 
 static struct ctl_table mq_sysctls[] = {
 	{
@@ -92,31 +92,31 @@ static struct ctl_table mq_sysctls[] = {
 };
 
 /* the sentinel is not an entry */
-#define DROID_LKM_MQ_SYSCTL_COUNT	(ARRAY_SIZE(mq_sysctls) - 1)
+#define SAMSPACES_LKM_MQ_SYSCTL_COUNT	(ARRAY_SIZE(mq_sysctls) - 1)
 
 // ipc_namespace offsets follow the allocator: the kernel's own namespace needs
 // the live offset, the module's own needs the build offset
-#define DROID_LKM_NS_MQ_SET(_ns)                                               \
+#define SAMSPACES_LKM_NS_MQ_SET(_ns)                                               \
 	((struct ctl_table_set *)((char *)(_ns) +                              \
-			droid_lkm_ipcns_off(DROID_LKM_F_IPC_NS_MQ_SET)))
-#define DROID_LKM_NS_MQ_SYSCTLS(_ns)                                           \
+			samspaces_lkm_ipcns_off(SAMSPACES_LKM_F_IPC_NS_MQ_SET)))
+#define SAMSPACES_LKM_NS_MQ_SYSCTLS(_ns)                                           \
 	((struct ctl_table_header **)((char *)(_ns) +                          \
-			droid_lkm_ipcns_off(DROID_LKM_F_IPC_NS_MQ_SYSCTLS)))
-#define DROID_LKM_NS_FIELD(_ns, _id)                                           \
-	((void *)((char *)(_ns) + droid_lkm_ipcns_off(_id)))
-#define DROID_LKM_INIT_NS_FIELD(_id)                                           \
-	((void *)((char *)&init_ipc_ns + droid_lkm_layout_build_off(_id)))
+			samspaces_lkm_ipcns_off(SAMSPACES_LKM_F_IPC_NS_MQ_SYSCTLS)))
+#define SAMSPACES_LKM_NS_FIELD(_ns, _id)                                           \
+	((void *)((char *)(_ns) + samspaces_lkm_ipcns_off(_id)))
+#define SAMSPACES_LKM_INIT_NS_FIELD(_id)                                           \
+	((void *)((char *)&init_ipc_ns + samspaces_lkm_layout_build_off(_id)))
 
-static bool droid_lkm_mq_sysctl_fields_ok(void)
+static bool samspaces_lkm_mq_sysctl_fields_ok(void)
 {
-	if (!droid_lkm_layout_ok(DROID_LKM_F_IPC_NS_MQ_SET) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_IPC_NS_MQ_SYSCTLS) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_IPC_NS_USER_NS) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_IPC_NS_MQ_QUEUES_MAX) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_IPC_NS_MQ_MSG_MAX) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_IPC_NS_MQ_MSGSIZE_MAX) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_IPC_NS_MQ_MSG_DEFAULT) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT))
+	if (!samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_MQ_SET) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_MQ_SYSCTLS) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_USER_NS) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_MAX) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_MQ_MSG_MAX) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_MAX) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_MQ_MSG_DEFAULT) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT))
 		return false;
 
 	return true;
@@ -124,12 +124,12 @@ static bool droid_lkm_mq_sysctl_fields_ok(void)
 
 static struct ctl_table_set *set_lookup(struct ctl_table_root *root)
 {
-	return DROID_LKM_NS_MQ_SET(droid_lkm_ipcns_current());
+	return SAMSPACES_LKM_NS_MQ_SET(samspaces_lkm_ipcns_current());
 }
 
 static int set_is_seen(struct ctl_table_set *set)
 {
-	return DROID_LKM_NS_MQ_SET(droid_lkm_ipcns_current()) == set;
+	return SAMSPACES_LKM_NS_MQ_SET(samspaces_lkm_ipcns_current()) == set;
 }
 
 static void mq_set_ownership(struct ctl_table_header *head,
@@ -137,10 +137,10 @@ static void mq_set_ownership(struct ctl_table_header *head,
 {
 	struct ipc_namespace *ns =
 		(struct ipc_namespace *)((char *)head->set -
-			droid_lkm_ipcns_off(DROID_LKM_F_IPC_NS_MQ_SET));
+			samspaces_lkm_ipcns_off(SAMSPACES_LKM_F_IPC_NS_MQ_SET));
 
 	struct user_namespace *user_ns = *(struct user_namespace **)
-		DROID_LKM_NS_FIELD(ns, DROID_LKM_F_IPC_NS_USER_NS);
+		SAMSPACES_LKM_NS_FIELD(ns, SAMSPACES_LKM_F_IPC_NS_USER_NS);
 	kuid_t ns_root_uid = make_kuid(user_ns, 0);
 	kgid_t ns_root_gid = make_kgid(user_ns, 0);
 
@@ -148,7 +148,7 @@ static void mq_set_ownership(struct ctl_table_header *head,
 	*gid = gid_valid(ns_root_gid) ? ns_root_gid : GLOBAL_ROOT_GID;
 }
 
-static int mq_permissions(struct ctl_table_header *head, DROID_LKM_CTL_TABLE *table)
+static int mq_permissions(struct ctl_table_header *head, SAMSPACES_LKM_CTL_TABLE *table)
 {
 	int mode = table->mode;
 	kuid_t ns_root_uid;
@@ -159,7 +159,7 @@ static int mq_permissions(struct ctl_table_header *head, DROID_LKM_CTL_TABLE *ta
 	if (uid_eq(current_euid(), ns_root_uid))
 		mode >>= 6;
 
-	else if (droid_lkm_sysctl_in_egroup_p(ns_root_gid))
+	else if (samspaces_lkm_sysctl_in_egroup_p(ns_root_gid))
 		mode >>= 3;
 
 	mode &= 7;
@@ -172,38 +172,38 @@ static int mq_permissions(struct ctl_table_header *head, DROID_LKM_CTL_TABLE *ta
  * the 6.12 shaped handler to the signature the build kernel expects.
  */
 static void mq_set_ownership_compat(struct ctl_table_header *head,
-				    DROID_LKM_CTL_TABLE *table, kuid_t *uid, kgid_t *gid)
+				    SAMSPACES_LKM_CTL_TABLE *table, kuid_t *uid, kgid_t *gid)
 {
 	mq_set_ownership(head, uid, gid);
 }
 
 /* the kernel builds with -Wcast-function-type-strict, assign through void * */
-#define DROID_LKM_SET_HOOK(_field, _fn)	(*(void **)&(_field) = (void *)(_fn))
+#define SAMSPACES_LKM_SET_HOOK(_field, _fn)	(*(void **)&(_field) = (void *)(_fn))
 
 static struct ctl_table_root set_root = {
 	.lookup = set_lookup,
 };
 
-bool droid_lkm_setup_mq_sysctls(struct ipc_namespace *ns)
+bool samspaces_lkm_setup_mq_sysctls(struct ipc_namespace *ns)
 {
 	/* 6.12 dropped the table argument, install the shape the kernel calls */
-	DROID_LKM_SET_HOOK(set_root.permissions, mq_permissions);
-	if (droid_lkm_caps.ctl_takes_table)
-		DROID_LKM_SET_HOOK(set_root.set_ownership, mq_set_ownership_compat);
+	SAMSPACES_LKM_SET_HOOK(set_root.permissions, mq_permissions);
+	if (samspaces_lkm_caps.ctl_takes_table)
+		SAMSPACES_LKM_SET_HOOK(set_root.set_ownership, mq_set_ownership_compat);
 	else
-		DROID_LKM_SET_HOOK(set_root.set_ownership, mq_set_ownership);
+		SAMSPACES_LKM_SET_HOOK(set_root.set_ownership, mq_set_ownership);
 	struct ctl_table *tbl;
 
 	
-	if (!droid_lkm_sysctl_ready())
+	if (!samspaces_lkm_sysctl_ready())
 		return true;
 
-	if (!droid_lkm_mq_sysctl_fields_ok()) {
-		droid_lkm_warn("mqueue sysctls refused: the running kernel's layout does not place ipc_namespace.mq_set\n");
+	if (!samspaces_lkm_mq_sysctl_fields_ok()) {
+		samspaces_lkm_warn("mqueue sysctls refused: the running kernel's layout does not place ipc_namespace.mq_set\n");
 		return false;
 	}
 
-	droid_lkm_sysctl_setup_set(DROID_LKM_NS_MQ_SET(ns), &set_root, set_is_seen);
+	samspaces_lkm_sysctl_setup_set(SAMSPACES_LKM_NS_MQ_SET(ns), &set_root, set_is_seen);
 
 	/*
 	 * below 6.6 the table ends at the empty entry, the count is only what
@@ -213,59 +213,59 @@ bool droid_lkm_setup_mq_sysctls(struct ipc_namespace *ns)
 	if (tbl) {
 		int i;
 
-		for (i = 0; i < DROID_LKM_MQ_SYSCTL_COUNT; i++) {
+		for (i = 0; i < SAMSPACES_LKM_MQ_SYSCTL_COUNT; i++) {
 			if (tbl[i].data ==
-			    DROID_LKM_INIT_NS_FIELD(DROID_LKM_F_IPC_NS_MQ_QUEUES_MAX))
-				tbl[i].data = DROID_LKM_NS_FIELD(ns,
-					DROID_LKM_F_IPC_NS_MQ_QUEUES_MAX);
+			    SAMSPACES_LKM_INIT_NS_FIELD(SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_MAX))
+				tbl[i].data = SAMSPACES_LKM_NS_FIELD(ns,
+					SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_MAX);
 
 			else if (tbl[i].data ==
-				 DROID_LKM_INIT_NS_FIELD(DROID_LKM_F_IPC_NS_MQ_MSG_MAX))
-				tbl[i].data = DROID_LKM_NS_FIELD(ns,
-					DROID_LKM_F_IPC_NS_MQ_MSG_MAX);
+				 SAMSPACES_LKM_INIT_NS_FIELD(SAMSPACES_LKM_F_IPC_NS_MQ_MSG_MAX))
+				tbl[i].data = SAMSPACES_LKM_NS_FIELD(ns,
+					SAMSPACES_LKM_F_IPC_NS_MQ_MSG_MAX);
 
 			else if (tbl[i].data ==
-				 DROID_LKM_INIT_NS_FIELD(DROID_LKM_F_IPC_NS_MQ_MSGSIZE_MAX))
-				tbl[i].data = DROID_LKM_NS_FIELD(ns,
-					DROID_LKM_F_IPC_NS_MQ_MSGSIZE_MAX);
+				 SAMSPACES_LKM_INIT_NS_FIELD(SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_MAX))
+				tbl[i].data = SAMSPACES_LKM_NS_FIELD(ns,
+					SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_MAX);
 
 			else if (tbl[i].data ==
-				 DROID_LKM_INIT_NS_FIELD(DROID_LKM_F_IPC_NS_MQ_MSG_DEFAULT))
-				tbl[i].data = DROID_LKM_NS_FIELD(ns,
-					DROID_LKM_F_IPC_NS_MQ_MSG_DEFAULT);
+				 SAMSPACES_LKM_INIT_NS_FIELD(SAMSPACES_LKM_F_IPC_NS_MQ_MSG_DEFAULT))
+				tbl[i].data = SAMSPACES_LKM_NS_FIELD(ns,
+					SAMSPACES_LKM_F_IPC_NS_MQ_MSG_DEFAULT);
 
 			else if (tbl[i].data ==
-				 DROID_LKM_INIT_NS_FIELD(DROID_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT))
-				tbl[i].data = DROID_LKM_NS_FIELD(ns,
-					DROID_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT);
+				 SAMSPACES_LKM_INIT_NS_FIELD(SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT))
+				tbl[i].data = SAMSPACES_LKM_NS_FIELD(ns,
+					SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT);
 			else
 				tbl[i].data = NULL;
 		}
 
-		*DROID_LKM_NS_MQ_SYSCTLS(ns) = droid_lkm_sysctl_register_table(
-			DROID_LKM_NS_MQ_SET(ns), "fs/mqueue", tbl,
-			DROID_LKM_MQ_SYSCTL_COUNT);
+		*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns) = samspaces_lkm_sysctl_register_table(
+			SAMSPACES_LKM_NS_MQ_SET(ns), "fs/mqueue", tbl,
+			SAMSPACES_LKM_MQ_SYSCTL_COUNT);
 	}
-	if (!*DROID_LKM_NS_MQ_SYSCTLS(ns)) {
+	if (!*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns)) {
 		kfree(tbl);
-		droid_lkm_sysctl_retire_set(DROID_LKM_NS_MQ_SET(ns));
+		samspaces_lkm_sysctl_retire_set(SAMSPACES_LKM_NS_MQ_SET(ns));
 		return false;
 	}
 
 	return true;
 }
 
-void droid_lkm_retire_mq_sysctls(struct ipc_namespace *ns)
+void samspaces_lkm_retire_mq_sysctls(struct ipc_namespace *ns)
 {
 	const struct ctl_table *tbl;
 
-	if (!*DROID_LKM_NS_MQ_SYSCTLS(ns))
+	if (!*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns))
 		return;
 
-	tbl = (*DROID_LKM_NS_MQ_SYSCTLS(ns))->ctl_table_arg;
-	unregister_sysctl_table(*DROID_LKM_NS_MQ_SYSCTLS(ns));
-	*DROID_LKM_NS_MQ_SYSCTLS(ns) = NULL;
-	droid_lkm_sysctl_retire_set(DROID_LKM_NS_MQ_SET(ns));
+	tbl = (*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns))->ctl_table_arg;
+	unregister_sysctl_table(*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns));
+	*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns) = NULL;
+	samspaces_lkm_sysctl_retire_set(SAMSPACES_LKM_NS_MQ_SET(ns));
 	kfree(tbl);
 }
 
@@ -279,12 +279,12 @@ void droid_lkm_retire_mq_sysctls(struct ipc_namespace *ns)
  * and the caller must not treat that as a failure.
  */
 
-bool droid_lkm_setup_mq_sysctls(struct ipc_namespace *ns)
+bool samspaces_lkm_setup_mq_sysctls(struct ipc_namespace *ns)
 {
 	return true;
 }
 
-void droid_lkm_retire_mq_sysctls(struct ipc_namespace *ns)
+void samspaces_lkm_retire_mq_sysctls(struct ipc_namespace *ns)
 {
 }
 

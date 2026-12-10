@@ -45,7 +45,7 @@ struct ipc_namespace init_ipc_ns = {
 	 * ns_common carries ops and inum on every branch, the assignment does not
 	 * depend on the running kernel having ipc namespaces
 	 */
-	.ns.ops = &droid_lkm_ipcns_ops,
+	.ns.ops = &samspaces_lkm_ipcns_ops,
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
 	.ns.ns_type = CLONE_NEWIPC,
 #endif
@@ -59,16 +59,16 @@ struct msg_msgseg {
 #define DATALEN_MSG	((size_t)PAGE_SIZE-sizeof(struct msg_msg))
 #define DATALEN_SEG	((size_t)PAGE_SIZE-sizeof(struct msg_msgseg))
 
-static droid_lkm_msg_bucket_t *msg_buckets __ro_after_init;
+static samspaces_lkm_msg_bucket_t *msg_buckets __ro_after_init;
 
 static int init_msg_buckets(void)
 {
-	msg_buckets = droid_lkm_msg_bucket_create();
+	msg_buckets = samspaces_lkm_msg_bucket_create();
 
 	return 0;
 }
 
-int droid_lkm_msgutil_init(void)
+int samspaces_lkm_msgutil_init(void)
 {
 	return init_msg_buckets();
 }
@@ -80,7 +80,7 @@ static struct msg_msg *alloc_msg(size_t len)
 	size_t alen;
 
 	alen = min(len, DATALEN_MSG);
-	msg = droid_lkm_msg_alloc(msg_buckets, sizeof(*msg) + alen);
+	msg = samspaces_lkm_msg_alloc(msg_buckets, sizeof(*msg) + alen);
 	if (msg == NULL)
 		return NULL;
 

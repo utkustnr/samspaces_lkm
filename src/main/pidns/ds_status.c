@@ -20,67 +20,67 @@
 
 // block inserted where task_state prints it
 // task_state is inlined so a hook cannot reach inside
-static bool droid_lkm_status_enable = true;
-module_param_named(nspid, droid_lkm_status_enable, bool, 0444);
+static bool samspaces_lkm_status_enable = true;
+module_param_named(nspid, samspaces_lkm_status_enable, bool, 0444);
 MODULE_PARM_DESC(nspid, "emulate the NStgid/NSpid/NSpgid/NSsid lines the kernel omits, on by default");
 
-static bool droid_lkm_status_append;
-module_param_named(nspid_append, droid_lkm_status_append, bool, 0444);
+static bool samspaces_lkm_status_append;
+module_param_named(nspid_append, samspaces_lkm_status_append, bool, 0444);
 MODULE_PARM_DESC(nspid_append,
 	"append the NS block at the end of the file instead of the position the kernel prints it in");
 
-static void (*droid_lkm_seq_puts_fn)(struct seq_file *m, const char *s);
-static int (*droid_lkm_seq_write_fn)(struct seq_file *m, const void *p,
+static void (*samspaces_lkm_seq_puts_fn)(struct seq_file *m, const char *s);
+static int (*samspaces_lkm_seq_write_fn)(struct seq_file *m, const void *p,
 				     size_t size);
-static void (*droid_lkm_seq_putc_fn)(struct seq_file *m, char c);
-static void (*droid_lkm_seq_dec_fn)(struct seq_file *m, const char *delimiter,
+static void (*samspaces_lkm_seq_putc_fn)(struct seq_file *m, char c);
+static void (*samspaces_lkm_seq_dec_fn)(struct seq_file *m, const char *delimiter,
 				    unsigned long long num);
 
-static pid_t (*droid_lkm_task_nr_ns_fn)(struct task_struct *task,
+static pid_t (*samspaces_lkm_task_nr_ns_fn)(struct task_struct *task,
 					enum pid_type type,
 					struct pid_namespace *ns);
 
-static struct ds_hook droid_lkm_status_hook;
-static bool droid_lkm_status_hooked;
-static int (*droid_lkm_status_orig)(struct seq_file *m, struct pid_namespace *ns,
+static struct ds_hook samspaces_lkm_status_hook;
+static bool samspaces_lkm_status_hooked;
+static int (*samspaces_lkm_status_orig)(struct seq_file *m, struct pid_namespace *ns,
 				    struct pid *pid, struct task_struct *task);
 
 // insert stays off until init finds the seq_file offsets
-static bool droid_lkm_status_can_insert;
-static bool droid_lkm_status_seq_bad;
-static u32 droid_lkm_sf_buf, droid_lkm_sf_count, droid_lkm_sf_size;
-static u32 droid_lkm_pid_level_off, droid_lkm_pid_numbers_off;
-static u32 droid_lkm_upid_ns_off, droid_lkm_upid_stride;
+static bool samspaces_lkm_status_can_insert;
+static bool samspaces_lkm_status_seq_bad;
+static u32 samspaces_lkm_sf_buf, samspaces_lkm_sf_count, samspaces_lkm_sf_size;
+static u32 samspaces_lkm_pid_level_off, samspaces_lkm_pid_numbers_off;
+static u32 samspaces_lkm_upid_ns_off, samspaces_lkm_upid_stride;
 
-static __nocfi noinline void droid_lkm_put_str(struct seq_file *m, const char *s)
+static __nocfi noinline void samspaces_lkm_put_str(struct seq_file *m, const char *s)
 {
-	if (droid_lkm_seq_puts_fn)
-		droid_lkm_seq_puts_fn(m, s);
+	if (samspaces_lkm_seq_puts_fn)
+		samspaces_lkm_seq_puts_fn(m, s);
 	else
-		droid_lkm_seq_write_fn(m, s, strlen(s));
+		samspaces_lkm_seq_write_fn(m, s, strlen(s));
 }
 
-static struct pid_namespace *droid_lkm_ns_at(struct pid *pid, int level)
+static struct pid_namespace *samspaces_lkm_ns_at(struct pid *pid, int level)
 {
-	char *base = (char *)pid + droid_lkm_pid_numbers_off;
+	char *base = (char *)pid + samspaces_lkm_pid_numbers_off;
 
-	return *(struct pid_namespace **)(base + level * droid_lkm_upid_stride +
-					  droid_lkm_upid_ns_off);
+	return *(struct pid_namespace **)(base + level * samspaces_lkm_upid_stride +
+					  samspaces_lkm_upid_ns_off);
 }
 
-static int droid_lkm_pid_level_of(struct pid *pid)
+static int samspaces_lkm_pid_level_of(struct pid *pid)
 {
-	return *(int *)((char *)pid + droid_lkm_pid_level_off);
+	return *(int *)((char *)pid + samspaces_lkm_pid_level_off);
 }
 
-static int droid_lkm_ns_level_of(struct pid_namespace *ns)
+static int samspaces_lkm_ns_level_of(struct pid_namespace *ns)
 {
-	return *(int *)((char *)ns + droid_lkm_layout_off(DROID_LKM_F_PID_NS_LEVEL));
+	return *(int *)((char *)ns + samspaces_lkm_layout_off(SAMSPACES_LKM_F_PID_NS_LEVEL));
 }
 
 // same bytes as array.c
 // the trailing newline belongs to the caller
-static __nocfi noinline int droid_lkm_ns_block(char *buf, size_t size,
+static __nocfi noinline int samspaces_lkm_ns_block(char *buf, size_t size,
 					 struct task_struct *task,
 			      struct pid_namespace *ns, struct pid *pid)
 {
@@ -93,8 +93,8 @@ static __nocfi noinline int droid_lkm_ns_block(char *buf, size_t size,
 		{ "NSpgid:", PIDTYPE_PGID },
 		{ "NSsid:", PIDTYPE_SID },
 	};
-	int from = droid_lkm_ns_level_of(ns);
-	int to = droid_lkm_pid_level_of(pid);
+	int from = samspaces_lkm_ns_level_of(ns);
+	int to = samspaces_lkm_pid_level_of(pid);
 	int len = 0;
 	unsigned int i;
 	int g;
@@ -102,8 +102,8 @@ static __nocfi noinline int droid_lkm_ns_block(char *buf, size_t size,
 	for (i = 0; i < ARRAY_SIZE(lines); i++) {
 		len += scnprintf(buf + len, size - len, "\n%s", lines[i].tag);
 		for (g = from; g <= to; g++) {
-			pid_t nr = droid_lkm_task_nr_ns_fn(task, lines[i].type,
-							   droid_lkm_ns_at(pid, g));
+			pid_t nr = samspaces_lkm_task_nr_ns_fn(task, lines[i].type,
+							   samspaces_lkm_ns_at(pid, g));
 
 			len += scnprintf(buf + len, size - len, "\t%d", nr);
 		}
@@ -115,39 +115,39 @@ static __nocfi noinline int droid_lkm_ns_block(char *buf, size_t size,
 }
 
 // append fallback
-static __nocfi noinline void droid_lkm_ns_lines(struct seq_file *m,
+static __nocfi noinline void samspaces_lkm_ns_lines(struct seq_file *m,
 					       struct task_struct *task,
 			       struct pid_namespace *ns, struct pid *pid,
 			       enum pid_type type)
 {
-	int from = droid_lkm_ns_level_of(ns);
-	int to = droid_lkm_pid_level_of(pid);
+	int from = samspaces_lkm_ns_level_of(ns);
+	int to = samspaces_lkm_pid_level_of(pid);
 	int g;
 
 	for (g = from; g <= to; g++)
-		droid_lkm_seq_dec_fn(m, "\t",
-				     (unsigned long long)droid_lkm_task_nr_ns_fn(
-					     task, type, droid_lkm_ns_at(pid, g)));
+		samspaces_lkm_seq_dec_fn(m, "\t",
+				     (unsigned long long)samspaces_lkm_task_nr_ns_fn(
+					     task, type, samspaces_lkm_ns_at(pid, g)));
 }
 
-static __nocfi noinline void droid_lkm_status_append_block(struct seq_file *m,
+static __nocfi noinline void samspaces_lkm_status_append_block(struct seq_file *m,
 					  struct task_struct *task,
 					  struct pid_namespace *ns,
 					  struct pid *pid)
 {
-	droid_lkm_put_str(m, "\nNStgid:");
-	droid_lkm_ns_lines(m, task, ns, pid, PIDTYPE_TGID);
-	droid_lkm_put_str(m, "\nNSpid:");
-	droid_lkm_ns_lines(m, task, ns, pid, PIDTYPE_PID);
-	droid_lkm_put_str(m, "\nNSpgid:");
-	droid_lkm_ns_lines(m, task, ns, pid, PIDTYPE_PGID);
-	droid_lkm_put_str(m, "\nNSsid:");
-	droid_lkm_ns_lines(m, task, ns, pid, PIDTYPE_SID);
-	droid_lkm_seq_putc_fn(m, '\n');
+	samspaces_lkm_put_str(m, "\nNStgid:");
+	samspaces_lkm_ns_lines(m, task, ns, pid, PIDTYPE_TGID);
+	samspaces_lkm_put_str(m, "\nNSpid:");
+	samspaces_lkm_ns_lines(m, task, ns, pid, PIDTYPE_PID);
+	samspaces_lkm_put_str(m, "\nNSpgid:");
+	samspaces_lkm_ns_lines(m, task, ns, pid, PIDTYPE_PGID);
+	samspaces_lkm_put_str(m, "\nNSsid:");
+	samspaces_lkm_ns_lines(m, task, ns, pid, PIDTYPE_SID);
+	samspaces_lkm_seq_putc_fn(m, '\n');
 }
 
 // insert before the newline that ends the Groups line
-static bool droid_lkm_status_at(const char *buf, unsigned long count,
+static bool samspaces_lkm_status_at(const char *buf, unsigned long count,
 				unsigned long *at)
 {
 	unsigned long i;
@@ -167,7 +167,7 @@ static bool droid_lkm_status_at(const char *buf, unsigned long count,
 	return false;
 }
 
-static bool droid_lkm_status_insert(struct seq_file *m, struct task_struct *task,
+static bool samspaces_lkm_status_insert(struct seq_file *m, struct task_struct *task,
 				    struct pid_namespace *ns, struct pid *pid)
 {
 	char block[512];
@@ -175,154 +175,154 @@ static bool droid_lkm_status_insert(struct seq_file *m, struct task_struct *task
 	unsigned long count, size, at;
 	int len;
 
-	len = droid_lkm_ns_block(block, sizeof(block), task, ns, pid);
+	len = samspaces_lkm_ns_block(block, sizeof(block), task, ns, pid);
 	if (len <= 0)
 		return false;
 
-	buf = *(char **)((char *)m + droid_lkm_sf_buf);
-	count = *(unsigned long *)((char *)m + droid_lkm_sf_count);
-	size = *(unsigned long *)((char *)m + droid_lkm_sf_size);
+	buf = *(char **)((char *)m + samspaces_lkm_sf_buf);
+	count = *(unsigned long *)((char *)m + samspaces_lkm_sf_count);
+	size = *(unsigned long *)((char *)m + samspaces_lkm_sf_size);
 
 	/*
 	 * the build offsets are the only source for the seq_file prefix, so the
 	 * pointers get one sanity pass before the buffer is moved
 	 */
 	if (!buf || count > size || size < PAGE_SIZE || size > (1U << 20)) {
-		if (!droid_lkm_status_seq_bad) {
-			droid_lkm_status_seq_bad = true;
-			droid_lkm_status_can_insert = false;
-			droid_lkm_warn("NSpid emulation: seq_file layout refused (buf=%p count=%lu size=%lu), appending from now on\n",
+		if (!samspaces_lkm_status_seq_bad) {
+			samspaces_lkm_status_seq_bad = true;
+			samspaces_lkm_status_can_insert = false;
+			samspaces_lkm_warn("NSpid emulation: seq_file layout refused (buf=%p count=%lu size=%lu), appending from now on\n",
 				       buf, count, size);
 		}
 		return false;
 	}
 
-	if (!droid_lkm_status_at(buf, count, &at) || count + len > size)
+	if (!samspaces_lkm_status_at(buf, count, &at) || count + len > size)
 		return false;
 
 	memmove(buf + at + len, buf + at, count - at);
 	memcpy(buf + at, block, len);
-	*(unsigned long *)((char *)m + droid_lkm_sf_count) = count + len;
+	*(unsigned long *)((char *)m + samspaces_lkm_sf_count) = count + len;
 
 	return true;
 }
 
-DROID_LKM_ENTRY __nocfi noinline int droid_lkm_status_wrap(struct seq_file *m,
+SAMSPACES_LKM_ENTRY __nocfi noinline int samspaces_lkm_status_wrap(struct seq_file *m,
 					   struct pid_namespace *ns,
 					   struct pid *pid,
 					   struct task_struct *task)
 {
 	int ret;
 
-	ret = ds_hook_call_orig(&droid_lkm_status_hook, droid_lkm_status_orig)(
+	ret = ds_hook_call_orig(&samspaces_lkm_status_hook, samspaces_lkm_status_orig)(
 		m, ns, pid, task);
-	ds_hook_leave(&droid_lkm_status_hook);
+	ds_hook_leave(&samspaces_lkm_status_hook);
 	if (ret || !task || !pid)
 		return ret;
 
-	if (droid_lkm_status_can_insert &&
-	    droid_lkm_status_insert(m, task, ns, pid))
+	if (samspaces_lkm_status_can_insert &&
+	    samspaces_lkm_status_insert(m, task, ns, pid))
 		return ret;
 
-	droid_lkm_status_append_block(m, task, ns, pid);
+	samspaces_lkm_status_append_block(m, task, ns, pid);
 	return ret;
 }
 
 // gki kernel has CONFIG_PID_NS off so proc_pid_status emits no NS lines
-int droid_lkm_status_init(void)
+int samspaces_lkm_status_init(void)
 {
 	int ret;
 
-	if (!droid_lkm_status_enable) {
-		droid_lkm_info("NSpid emulation off: nspid=0\n");
+	if (!samspaces_lkm_status_enable) {
+		samspaces_lkm_info("NSpid emulation off: nspid=0\n");
 		return 0;
 	}
 
-	droid_lkm_seq_puts_fn = (void *)droid_lkm_sym("__seq_puts");
-	droid_lkm_seq_write_fn = (void *)droid_lkm_sym("seq_write");
-	droid_lkm_seq_putc_fn = (void *)droid_lkm_sym("seq_putc");
-	droid_lkm_seq_dec_fn = (void *)droid_lkm_sym("seq_put_decimal_ull");
-	droid_lkm_task_nr_ns_fn = (void *)droid_lkm_sym("__task_pid_nr_ns");
+	samspaces_lkm_seq_puts_fn = (void *)samspaces_lkm_sym("__seq_puts");
+	samspaces_lkm_seq_write_fn = (void *)samspaces_lkm_sym("seq_write");
+	samspaces_lkm_seq_putc_fn = (void *)samspaces_lkm_sym("seq_putc");
+	samspaces_lkm_seq_dec_fn = (void *)samspaces_lkm_sym("seq_put_decimal_ull");
+	samspaces_lkm_task_nr_ns_fn = (void *)samspaces_lkm_sym("__task_pid_nr_ns");
 
-	if ((!droid_lkm_seq_puts_fn && !droid_lkm_seq_write_fn) ||
-	    !droid_lkm_seq_putc_fn || !droid_lkm_seq_dec_fn ||
-	    !droid_lkm_task_nr_ns_fn) {
-		droid_lkm_warn("NSpid emulation skipped, helpers missing (puts=%p write=%p putc=%p dec=%p nr_ns=%p)\n",
-			       droid_lkm_seq_puts_fn, droid_lkm_seq_write_fn,
-			       droid_lkm_seq_putc_fn, droid_lkm_seq_dec_fn,
-			       droid_lkm_task_nr_ns_fn);
+	if ((!samspaces_lkm_seq_puts_fn && !samspaces_lkm_seq_write_fn) ||
+	    !samspaces_lkm_seq_putc_fn || !samspaces_lkm_seq_dec_fn ||
+	    !samspaces_lkm_task_nr_ns_fn) {
+		samspaces_lkm_warn("NSpid emulation skipped, helpers missing (puts=%p write=%p putc=%p dec=%p nr_ns=%p)\n",
+			       samspaces_lkm_seq_puts_fn, samspaces_lkm_seq_write_fn,
+			       samspaces_lkm_seq_putc_fn, samspaces_lkm_seq_dec_fn,
+			       samspaces_lkm_task_nr_ns_fn);
 		return -ENODATA;
 	}
 
 	// struct pid offsets are needed by both paths
 	// a zero offset here reads pid->count as a level
-	if (!droid_lkm_layout_ok(DROID_LKM_F_PID_LEVEL) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_PID_NUMBERS) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_UPID_NS) ||
-	    !droid_lkm_layout_ok(DROID_LKM_F_PID_NS_LEVEL) ||
-	    !droid_lkm_layout_type_ok(DROID_LKM_T_UPID)) {
-		droid_lkm_warn("NSpid emulation skipped, struct pid layout refused\n");
+	if (!samspaces_lkm_layout_ok(SAMSPACES_LKM_F_PID_LEVEL) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_PID_NUMBERS) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_UPID_NS) ||
+	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_PID_NS_LEVEL) ||
+	    !samspaces_lkm_layout_type_ok(SAMSPACES_LKM_T_UPID)) {
+		samspaces_lkm_warn("NSpid emulation skipped, struct pid layout refused\n");
 		return -ENODATA;
 	}
 
-	droid_lkm_pid_level_off = droid_lkm_layout_off(DROID_LKM_F_PID_LEVEL);
-	droid_lkm_pid_numbers_off = droid_lkm_layout_off(DROID_LKM_F_PID_NUMBERS);
-	droid_lkm_upid_ns_off = droid_lkm_layout_off(DROID_LKM_F_UPID_NS);
-	droid_lkm_upid_stride = droid_lkm_layout_type_size(DROID_LKM_T_UPID);
+	samspaces_lkm_pid_level_off = samspaces_lkm_layout_off(SAMSPACES_LKM_F_PID_LEVEL);
+	samspaces_lkm_pid_numbers_off = samspaces_lkm_layout_off(SAMSPACES_LKM_F_PID_NUMBERS);
+	samspaces_lkm_upid_ns_off = samspaces_lkm_layout_off(SAMSPACES_LKM_F_UPID_NS);
+	samspaces_lkm_upid_stride = samspaces_lkm_layout_type_size(SAMSPACES_LKM_T_UPID);
 
-	if (droid_lkm_layout_ok(DROID_LKM_F_SEQ_FILE_BUF) &&
-	    droid_lkm_layout_ok(DROID_LKM_F_SEQ_FILE_COUNT) &&
-	    droid_lkm_layout_ok(DROID_LKM_F_SEQ_FILE_SIZE)) {
-		droid_lkm_sf_buf = droid_lkm_layout_off(DROID_LKM_F_SEQ_FILE_BUF);
-		droid_lkm_sf_count = droid_lkm_layout_off(DROID_LKM_F_SEQ_FILE_COUNT);
-		droid_lkm_sf_size = droid_lkm_layout_off(DROID_LKM_F_SEQ_FILE_SIZE);
-		droid_lkm_status_can_insert = !droid_lkm_status_append;
+	if (samspaces_lkm_layout_ok(SAMSPACES_LKM_F_SEQ_FILE_BUF) &&
+	    samspaces_lkm_layout_ok(SAMSPACES_LKM_F_SEQ_FILE_COUNT) &&
+	    samspaces_lkm_layout_ok(SAMSPACES_LKM_F_SEQ_FILE_SIZE)) {
+		samspaces_lkm_sf_buf = samspaces_lkm_layout_off(SAMSPACES_LKM_F_SEQ_FILE_BUF);
+		samspaces_lkm_sf_count = samspaces_lkm_layout_off(SAMSPACES_LKM_F_SEQ_FILE_COUNT);
+		samspaces_lkm_sf_size = samspaces_lkm_layout_off(SAMSPACES_LKM_F_SEQ_FILE_SIZE);
+		samspaces_lkm_status_can_insert = !samspaces_lkm_status_append;
 	}
 
-	ret = ds_hook_install_text(&droid_lkm_status_hook, "proc_pid_status",
-				   "droid_lkm_status_wrap",
-				   (void **)&droid_lkm_status_orig);
+	ret = ds_hook_install_text(&samspaces_lkm_status_hook, "proc_pid_status",
+				   "samspaces_lkm_status_wrap",
+				   (void **)&samspaces_lkm_status_orig);
 	if (ret) {
-		droid_lkm_warn("NSpid emulation: proc_pid_status text route refused (%d), trying kprobe\n",
+		samspaces_lkm_warn("NSpid emulation: proc_pid_status text route refused (%d), trying kprobe\n",
 			       ret);
-		ret = ds_hook_install_kprobe(&droid_lkm_status_hook,
+		ret = ds_hook_install_kprobe(&samspaces_lkm_status_hook,
 					     "proc_pid_status",
-					     "droid_lkm_status_wrap",
-					     (void **)&droid_lkm_status_orig);
+					     "samspaces_lkm_status_wrap",
+					     (void **)&samspaces_lkm_status_orig);
 	}
 	if (ret) {
-		droid_lkm_warn("NSpid emulation skipped, proc_pid_status hook failed (%d)\n",
+		samspaces_lkm_warn("NSpid emulation skipped, proc_pid_status hook failed (%d)\n",
 			       ret);
 		return ret;
 	}
 
-	droid_lkm_status_hooked = true;
+	samspaces_lkm_status_hooked = true;
 
-	if (droid_lkm_status_can_insert)
-		droid_lkm_info("NSpid emulation: block goes where the kernel prints it, after Groups: (nspid_append=0)\n");
-	else if (droid_lkm_status_append)
-		droid_lkm_warn("NSpid emulation: block is appended at the end of the file (nspid_append=1)\n");
+	if (samspaces_lkm_status_can_insert)
+		samspaces_lkm_info("NSpid emulation: block goes where the kernel prints it, after Groups: (nspid_append=0)\n");
+	else if (samspaces_lkm_status_append)
+		samspaces_lkm_warn("NSpid emulation: block is appended at the end of the file (nspid_append=1)\n");
 	else
-		droid_lkm_warn("NSpid emulation: block is appended at the end, the seq_file offsets are not in BTF\n");
-	droid_lkm_info("NSpid emulation: proc_pid_status 0x%016lx wrapped (orig=0x%016lx)\n",
-		       droid_lkm_status_hook.addr, droid_lkm_status_hook.orig);
+		samspaces_lkm_warn("NSpid emulation: block is appended at the end, the seq_file offsets are not in BTF\n");
+	samspaces_lkm_info("NSpid emulation: proc_pid_status 0x%016lx wrapped (orig=0x%016lx)\n",
+		       samspaces_lkm_status_hook.addr, samspaces_lkm_status_hook.orig);
 	return 0;
 }
 
-bool droid_lkm_status_ready(void)
+bool samspaces_lkm_status_ready(void)
 {
-	return droid_lkm_status_hooked;
+	return samspaces_lkm_status_hooked;
 }
 
-bool droid_lkm_status_can_insert_pos(void)
+bool samspaces_lkm_status_can_insert_pos(void)
 {
-	return droid_lkm_status_can_insert;
+	return samspaces_lkm_status_can_insert;
 }
 
-void droid_lkm_status_exit(void)
+void samspaces_lkm_status_exit(void)
 {
-	if (droid_lkm_status_hooked) {
-		ds_hook_remove(&droid_lkm_status_hook);
-		droid_lkm_status_hooked = false;
+	if (samspaces_lkm_status_hooked) {
+		ds_hook_remove(&samspaces_lkm_status_hook);
+		samspaces_lkm_status_hooked = false;
 	}
 }

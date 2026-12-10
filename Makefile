@@ -1,4 +1,4 @@
-obj-m := droid_lkm.o
+obj-m := samspaces_lkm.o
 
 KDIR := $(KDIR)
 MDIR := $(realpath $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
@@ -19,17 +19,17 @@ DEVTMPFS_DEPS_OBJS := $(filter-out deps/Type_info/% deps/KernCall/%,$(DEPS_OBJS_
 
 # second ko in the same Kbuild: devtmpfs, supported on 6.6 and 6.12 only; the
 # main module is the one being ported to the other branches
-DLKM_KVER := $(shell sed -n 's/.*UTS_RELEASE "\([0-9]*\.[0-9]*\).*/\1/p' \
+SS_KVER := $(shell sed -n 's/.*UTS_RELEASE "\([0-9]*\.[0-9]*\).*/\1/p' \
 	$(KDIR)/include/generated/utsrelease.h 2>/dev/null)
-DLKM_OPT := $(strip $(if $(filter 6.6 6.12,$(DLKM_KVER)),\
+SS_DEVTMPFS := $(strip $(if $(filter 6.6 6.12,$(SS_KVER)),\
 	$(shell grep -q ' nop_mnt_idmap$$' $(KDIR)/System.map 2>/dev/null && echo m),))
-obj-$(DLKM_OPT) += droid_lkm_misc.o
-DLM_OBJS := src/misc/misc_main.o \
+obj-$(SS_DEVTMPFS) += samspaces_devtmpfs.o
+SS_DEVTMPFS_OBJS := src/misc/misc_main.o \
 	src/misc/misc_proc.o \
 	src/misc/devtmpfs/devtmpfs.o \
 	src/compat/ds_compat.o \
 	src/hook/ds_hook.o
-droid_lkm_misc-y := $(DLM_OBJS) $(DEVTMPFS_DEPS_OBJS)
+samspaces_devtmpfs-y := $(SS_DEVTMPFS_OBJS) $(DEVTMPFS_DEPS_OBJS)
 
 # the locked unmap entry moved twice, pick the unit by what the target kernel
 # carries rather than by a version number
@@ -38,16 +38,16 @@ MUNMAP_UNIT := $(shell if grep -qE ' [tT] do_vmi_munmap$$' $(KDIR)/System.map 2>
 	else echo src/main/ipcns/munmap_legacy.o; fi)
 
 NATIVE_PID_OBJ :=
-ifeq ($(DROID_LKM_PID_BOTH),1)
-ccflags-y += -DDROID_LKM_NATIVE_PID -DDROID_LKM_PID_BOTH
+ifeq ($(SAMSPACES_LKM_PID_BOTH),1)
+ccflags-y += -DSAMSPACES_LKM_NATIVE_PID -DSAMSPACES_LKM_PID_BOTH
 ccflags-y += -I$(src)/src/native -I$(src)/src/native/kernel
 ccflags-y += -I$(src)/src/native/compat
 NATIVE_PID_OBJ := src/native/kernel/pid_namespace.o \
 	src/native/compat/nsproxy.o src/native/compat/pid_namespace.o \
 	src/native/shim.o
 endif
-ifeq ($(DROID_LKM_NATIVE_PID),1)
-ccflags-y += -DDROID_LKM_NATIVE_PID
+ifeq ($(SAMSPACES_LKM_NATIVE_PID),1)
+ccflags-y += -DSAMSPACES_LKM_NATIVE_PID
 ccflags-y += -I$(src)/src/native -I$(src)/src/native/kernel
 ccflags-y += -I$(src)/src/native/compat
 NATIVE_PID_OBJ := src/native/kernel/pid_namespace.o \
@@ -55,7 +55,7 @@ NATIVE_PID_OBJ := src/native/kernel/pid_namespace.o \
 	src/native/shim.o
 endif
 
-droid_lkm-y := src/main/core/main.o src/main/core/ds_features.o \
+samspaces_lkm-y := src/main/core/main.o src/main/core/ds_features.o \
 	src/hook/ds_hook.o src/compat/ds_compat.o \
 	src/compat/ds_compat_layout.o \
 	src/compat/ds_layout_anchor.o \
@@ -105,24 +105,24 @@ ccflags-y += $(addprefix -I$(src)/,$(DEPS_INCS_ALL))
 ccflags-y += -Wno-missing-prototypes
 
 # KernCall: enable sys_call_table slot patching
-# off by default. enable with make DROID_LKM_LAYOUT_FALLBACK=1
-ifeq ($(DROID_LKM_LAYOUT_FALLBACK),1)
-ccflags-y += -DDROID_LKM_LAYOUT_FALLBACK
+# off by default. enable with make SAMSPACES_LKM_LAYOUT_FALLBACK=1
+ifeq ($(SAMSPACES_LKM_LAYOUT_FALLBACK),1)
+ccflags-y += -DSAMSPACES_LKM_LAYOUT_FALLBACK
 endif
-ifeq ($(DROID_LKM_LAYOUT_FORCE_BUILD),1)
-ccflags-y += -DDROID_LKM_LAYOUT_FORCE_BUILD
+ifeq ($(SAMSPACES_LKM_LAYOUT_FORCE_BUILD),1)
+ccflags-y += -DSAMSPACES_LKM_LAYOUT_FORCE_BUILD
 endif
-ifeq ($(DROID_LKM_LAYOUT_MANUAL),1)
-ccflags-y += -DDROID_LKM_LAYOUT_MANUAL
+ifeq ($(SAMSPACES_LKM_LAYOUT_MANUAL),1)
+ccflags-y += -DSAMSPACES_LKM_LAYOUT_MANUAL
 endif
-ifneq ($(DROID_LKM_LAYOUT_TEST_BUILD_SHIFT),)
-ccflags-y += -DDROID_LKM_LAYOUT_TEST_BUILD_SHIFT=$(DROID_LKM_LAYOUT_TEST_BUILD_SHIFT)
+ifneq ($(SAMSPACES_LKM_LAYOUT_TEST_BUILD_SHIFT),)
+ccflags-y += -DSAMSPACES_LKM_LAYOUT_TEST_BUILD_SHIFT=$(SAMSPACES_LKM_LAYOUT_TEST_BUILD_SHIFT)
 endif
 ccflags-y += -DCONFIG_KERNSC_PATCH -DCONFIG_KERNSC_DISCOVER
 
 .PHONY: all clean module
 all:
-	@mkdir -p $(sort $(dir $(addprefix $(ODIR)/,$(droid_lkm-y) $(droid_lkm_misc-y))))
+	@mkdir -p $(sort $(dir $(addprefix $(ODIR)/,$(samspaces_lkm-y) $(samspaces_devtmpfs-y))))
 	# 6.18 kbuild derives src from srcroot, older kernels ignore it
 	make -C $(KDIR) M=$(ODIR) src=$(MDIR) srcroot=$(MDIR) modules
 clean:

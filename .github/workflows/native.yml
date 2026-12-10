@@ -38,7 +38,7 @@ jobs:
       image: ghcr.io/ylarod/ddk-min:${{ matrix.image }}
       options: --privileged
     env:
-      DROID_LKM_NATIVE_PID: "1"
+      SAMSPACES_LKM_NATIVE_PID: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -63,6 +63,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: droid_lkm-native-${{ matrix.kmi }}
-          path: out/${{ matrix.kmi }}/droid_lkm*.ko
+          name: samspaces_lkm-native-${{ matrix.kmi }}
+          path: out/${{ matrix.kmi }}/samspaces_lkm*.ko
           if-no-files-found: error

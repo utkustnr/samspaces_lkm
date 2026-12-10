@@ -15,87 +15,88 @@
 #include "misc_proc.h"
 #include "devtmpfs/devtmpfs.h"
 
-bool droid_lkm_misc_verbose;
+bool samspaces_devtmpfs_verbose;
 
-static unsigned long __nocfi droid_lkm_misc_hk_resolve(const char *name)
+static unsigned long __nocfi samspaces_devtmpfs_hk_resolve(const char *name)
 {
 	return ds_compat_sym(name);
 }
 
-static struct hk_env droid_lkm_misc_hk_env = {
-	.size = sizeof(droid_lkm_misc_hk_env),
-	.resolve = droid_lkm_misc_hk_resolve,
+static struct hk_env samspaces_devtmpfs_hk_env = {
+	.size = sizeof(samspaces_devtmpfs_hk_env),
+	.resolve = samspaces_devtmpfs_hk_resolve,
 	.write = hk_write_kernel,
 };
 
-module_param_named(verbose, droid_lkm_misc_verbose, bool, 0444);
+module_param_named(verbose, samspaces_devtmpfs_verbose, bool, 0444);
 MODULE_PARM_DESC(verbose, "log symbol probes and devtmpfs events");
 
 /*
  * write 1 to drop devtmpfs' internal mount, which is what keeps a module reference alive
  * and rmmod refused
  */
-static int droid_lkm_misc_release_set(const char *val, const struct kernel_param *kp)
+static int samspaces_devtmpfs_release_set(const char *val, const struct kernel_param *kp)
 {
 	bool on;
 
 	if (kstrtobool(val, &on) || !on)
 		return -EINVAL;
 
-	return droid_lkm_misc_devtmpfs_release();
+	return samspaces_devtmpfs_release();
 }
 
-static const struct kernel_param_ops droid_lkm_misc_release_ops = {
-	.set	= droid_lkm_misc_release_set,
+static const struct kernel_param_ops samspaces_devtmpfs_release_ops = {
+	.set	= samspaces_devtmpfs_release_set,
 };
 
-module_param_cb(release, &droid_lkm_misc_release_ops, NULL, 0200);
+module_param_cb(release, &samspaces_devtmpfs_release_ops, NULL, 0200);
 MODULE_PARM_DESC(release, "write 1 to drop the devtmpfs internal mount before unloading");
 
-static int __init droid_lkm_misc_init(void)
+static int __init samspaces_devtmpfs_init(void)
 {
 	int ret;
 
-	ret = ds_compat_init("droid_lkm_misc", "droid_lkm_");
+	ret = ds_compat_init("samspaces_devtmpfs", "samspaces_devtmpfs_");
 	if (ret)
 		return ret;
 
-	ret = hk_env_init(&droid_lkm_misc_hk_env);
+	ret = hk_env_init(&samspaces_devtmpfs_hk_env);
 	if (ret) {
-		droid_lkm_misc_err("hk_env_init failed: %d\n", ret);
+		samspaces_devtmpfs_err("hk_env_init failed: %d\n", ret);
 		return ret;
 	}
 
 	ds_hook_policy_apply();
 
-	ret = droid_lkm_misc_proc_init();
+	ret = samspaces_devtmpfs_proc_init();
 	if (ret)
-		droid_lkm_misc_warn("control plane unavailable: %d\n", ret);
+		samspaces_devtmpfs_warn("control plane unavailable: %d\n", ret);
 
-	ret = droid_lkm_misc_devtmpfs_init();
+	ret = samspaces_devtmpfs_fs_init();
 	if (ret) {
-		droid_lkm_misc_err("devtmpfs unavailable: %d\n", ret);
-		droid_lkm_misc_proc_exit();
+		samspaces_devtmpfs_err("devtmpfs unavailable: %d\n", ret);
+		samspaces_devtmpfs_proc_exit();
 		ds_hook_exit();
 		hk_env_exit();
 		return ret;
 	}
 
-	droid_lkm_misc_info("loaded\n");
+	samspaces_devtmpfs_info("loaded\n");
 	return 0;
 }
 
-static void __exit droid_lkm_misc_exit(void)
+static void __exit samspaces_devtmpfs_exit(void)
 {
-	droid_lkm_misc_devtmpfs_exit();
-	droid_lkm_misc_proc_exit();
+	samspaces_devtmpfs_fs_exit();
+	samspaces_devtmpfs_proc_exit();
 	ds_hook_exit();
 	hk_env_exit();
-	droid_lkm_misc_info("unloaded\n");
+	samspaces_devtmpfs_info("unloaded\n");
 }
 
-module_init(droid_lkm_misc_init);
-module_exit(droid_lkm_misc_exit);
+module_init(samspaces_devtmpfs_init);
+module_exit(samspaces_devtmpfs_exit);
 
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("container scoped kernel features missing on the stock GKI build");
+MODULE_DESCRIPTION("SamSpaces devtmpfs filesystem module for stock GKI");
+MODULE_VERSION("2.1.0");

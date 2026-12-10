@@ -13,20 +13,20 @@
  * the locked entry point moved twice, the Makefile picks this unit by what the
  * target kernel actually carries.
  */
-__nocfi noinline int droid_lkm_munmap_locked(struct mm_struct *mm, unsigned long start,
+__nocfi noinline int samspaces_lkm_munmap_locked(struct mm_struct *mm, unsigned long start,
 			    unsigned long end, struct list_head *uf)
 {
 	VMA_ITERATOR(vmi, mm, start);
 
-	if (!droid_lkm_ks.do_vmi_munmap)
+	if (!samspaces_lkm_ks.do_vmi_munmap)
 		return -ENOSYS;
-	return droid_lkm_ks.do_vmi_munmap(&vmi, mm, start, end - start, uf, false);
+	return samspaces_lkm_ks.do_vmi_munmap(&vmi, mm, start, end - start, uf, false);
 }
 
-int droid_lkm_munmap_init(void)
+int samspaces_lkm_munmap_init(void)
 {
-	if (!droid_lkm_ks.do_vmi_munmap) {
-		droid_lkm_err("do_vmi_munmap is missing, refusing to load\n");
+	if (!samspaces_lkm_ks.do_vmi_munmap) {
+		samspaces_lkm_err("do_vmi_munmap is missing, refusing to load\n");
 		return -ENODEV;
 	}
 	return 0;

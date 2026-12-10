@@ -1,5 +1,6 @@
 # Credits
 
+- [_patchHarmony](https://github.com/Dere3046/_patchHarmony) by Dere3046: upstream base project
 - [Droidspaces](https://github.com/ravindu644/Droidspaces-OSS) by ravindu644: target container runtime
 - [KMSDK](https://github.com/Dere3046/KMSDK): SDK for library fetching and vendoring
 - [KallRecon](https://github.com/Dere3046/KallRecon): runtime kernel symbol resolution

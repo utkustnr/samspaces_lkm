@@ -64,21 +64,21 @@
  * vm_operations_struct::may_split, which 5.10 does not have.
  */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
-#define DROID_LKM_SHM_MLOCK_TYPE	struct ucounts
-#define DROID_LKM_SHM_MLOCK_FIELD	struct ucounts *mlock_ucounts
-#define DROID_LKM_SHM_MLOCK(_shp)	((_shp)->mlock_ucounts)
-#define DROID_LKM_SHM_MLOCK_CUR()	current_ucounts()
+#define SAMSPACES_LKM_SHM_MLOCK_TYPE	struct ucounts
+#define SAMSPACES_LKM_SHM_MLOCK_FIELD	struct ucounts *mlock_ucounts
+#define SAMSPACES_LKM_SHM_MLOCK(_shp)	((_shp)->mlock_ucounts)
+#define SAMSPACES_LKM_SHM_MLOCK_CUR()	current_ucounts()
 #else
-#define DROID_LKM_SHM_MLOCK_TYPE	struct user_struct
-#define DROID_LKM_SHM_MLOCK_FIELD	struct user_struct *mlock_user
-#define DROID_LKM_SHM_MLOCK(_shp)	((_shp)->mlock_user)
-#define DROID_LKM_SHM_MLOCK_CUR()	current_user()
+#define SAMSPACES_LKM_SHM_MLOCK_TYPE	struct user_struct
+#define SAMSPACES_LKM_SHM_MLOCK_FIELD	struct user_struct *mlock_user
+#define SAMSPACES_LKM_SHM_MLOCK(_shp)	((_shp)->mlock_user)
+#define SAMSPACES_LKM_SHM_MLOCK_CUR()	current_user()
 #endif
 
-static inline struct file *droid_lkm_shm_hugetlb_file_setup(const char *name,
+static inline struct file *samspaces_lkm_shm_hugetlb_file_setup(const char *name,
 							    size_t size,
 							    vm_flags_t acct,
-							    DROID_LKM_SHM_MLOCK_TYPE **acctp,
+							    SAMSPACES_LKM_SHM_MLOCK_TYPE **acctp,
 							    int creat_flags,
 							    int page_size_log)
 {
@@ -91,18 +91,18 @@ static inline struct file *droid_lkm_shm_hugetlb_file_setup(const char *name,
 }
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
-#define DROID_LKM_SHM_MAY_SPLIT	.may_split = shm_may_split,
+#define SAMSPACES_LKM_SHM_MAY_SPLIT	.may_split = shm_may_split,
 
-static inline int droid_lkm_shm_vm_may_split(const struct vm_operations_struct *ops,
+static inline int samspaces_lkm_shm_vm_may_split(const struct vm_operations_struct *ops,
 					     struct vm_area_struct *vma,
 					     unsigned long addr)
 {
 	return ops->may_split ? ops->may_split(vma, addr) : 0;
 }
 #else
-#define DROID_LKM_SHM_MAY_SPLIT
+#define SAMSPACES_LKM_SHM_MAY_SPLIT
 
-static inline int droid_lkm_shm_vm_may_split(const struct vm_operations_struct *ops,
+static inline int samspaces_lkm_shm_vm_may_split(const struct vm_operations_struct *ops,
 					     struct vm_area_struct *vma,
 					     unsigned long addr)
 {
@@ -121,7 +121,7 @@ struct shmid_kernel /* private to the kernel */
 	time64_t		shm_ctim;
 	struct pid		*shm_cprid;
 	struct pid		*shm_lprid;
-	DROID_LKM_SHM_MLOCK_FIELD;
+	SAMSPACES_LKM_SHM_MLOCK_FIELD;
 
 	/*
 	 * The task created the shm object, for
@@ -153,26 +153,26 @@ struct shm_file_data {
 static const struct file_operations shm_file_operations;
 static const struct vm_operations_struct shm_vm_ops;
 
-#define shm_ids(ns)	(*droid_lkm_ipcns_ids((ns), IPC_SHM_IDS))
+#define shm_ids(ns)	(*samspaces_lkm_ipcns_ids((ns), IPC_SHM_IDS))
 
 /*
  * a direct member use fails to compile, ds_ipcns.h is the only way in
  */
-#define shm_ctlmax	droid_lkm_use_ipcns_field
-#define shm_ctlall	droid_lkm_use_ipcns_field
-#define shm_ctlmni	droid_lkm_use_ipcns_field
-#define shm_rmid_forced	droid_lkm_use_ipcns_field
+#define shm_ctlmax	samspaces_lkm_use_ipcns_field
+#define shm_ctlall	samspaces_lkm_use_ipcns_field
+#define shm_ctlmni	samspaces_lkm_use_ipcns_field
+#define shm_rmid_forced	samspaces_lkm_use_ipcns_field
 
-#define droid_lkm_shm_ctlmax(ns)                                               \
-	droid_lkm_ns_size((ns), DROID_LKM_F_IPC_NS_SHM_CTLMAX)
-#define droid_lkm_shm_ctlall(ns)                                               \
-	droid_lkm_ns_size((ns), DROID_LKM_F_IPC_NS_SHM_CTLALL)
-#define droid_lkm_shm_ctlmni(ns)                                               \
-	droid_lkm_ns_int((ns), DROID_LKM_F_IPC_NS_SHM_CTLMNI)
-#define droid_lkm_shm_rmid_forced(ns)                                          \
-	droid_lkm_ns_int((ns), DROID_LKM_F_IPC_NS_SHM_RMID_FORCED)
-#define droid_lkm_shm_tot(ns)                                                  \
-	droid_lkm_ns_ulong((ns), DROID_LKM_F_IPC_NS_SHM_TOT)
+#define samspaces_lkm_shm_ctlmax(ns)                                               \
+	samspaces_lkm_ns_size((ns), SAMSPACES_LKM_F_IPC_NS_SHM_CTLMAX)
+#define samspaces_lkm_shm_ctlall(ns)                                               \
+	samspaces_lkm_ns_size((ns), SAMSPACES_LKM_F_IPC_NS_SHM_CTLALL)
+#define samspaces_lkm_shm_ctlmni(ns)                                               \
+	samspaces_lkm_ns_int((ns), SAMSPACES_LKM_F_IPC_NS_SHM_CTLMNI)
+#define samspaces_lkm_shm_rmid_forced(ns)                                          \
+	samspaces_lkm_ns_int((ns), SAMSPACES_LKM_F_IPC_NS_SHM_RMID_FORCED)
+#define samspaces_lkm_shm_tot(ns)                                                  \
+	samspaces_lkm_ns_ulong((ns), SAMSPACES_LKM_F_IPC_NS_SHM_TOT)
 
 #define shm_unlock(shp)			\
 	ipc_unlock(&(shp)->shm_perm)
@@ -187,11 +187,11 @@ static int sysvipc_shm_proc_show(struct seq_file *s, void *it);
 
 void shm_init_ns(struct ipc_namespace *ns)
 {
-	droid_lkm_shm_ctlmax(ns) = SHMMAX;
-	droid_lkm_shm_ctlall(ns) = SHMALL;
-	droid_lkm_shm_ctlmni(ns) = SHMMNI;
-	droid_lkm_shm_rmid_forced(ns) = 0;
-	droid_lkm_shm_tot(ns) = 0;
+	samspaces_lkm_shm_ctlmax(ns) = SHMMAX;
+	samspaces_lkm_shm_ctlall(ns) = SHMALL;
+	samspaces_lkm_shm_ctlmni(ns) = SHMMNI;
+	samspaces_lkm_shm_rmid_forced(ns) = 0;
+	samspaces_lkm_shm_tot(ns) = 0;
 	ipc_init_ids(&shm_ids(ns));
 }
 
@@ -393,11 +393,11 @@ static void shm_destroy(struct ipc_namespace *ns, struct shmid_kernel *shp)
 
 	shm_file = shp->shm_file;
 	shp->shm_file = NULL;
-	droid_lkm_shm_tot(ns) -= (shp->shm_segsz + PAGE_SIZE - 1) >> PAGE_SHIFT;
+	samspaces_lkm_shm_tot(ns) -= (shp->shm_segsz + PAGE_SIZE - 1) >> PAGE_SHIFT;
 	shm_rmid(shp);
 	shm_unlock(shp);
 	if (!is_file_hugepages(shm_file))
-		shmem_lock(shm_file, 0, DROID_LKM_SHM_MLOCK(shp));
+		shmem_lock(shm_file, 0, SAMSPACES_LKM_SHM_MLOCK(shp));
 	fput(shm_file);
 	ipc_update_pid(&shp->shm_cprid, NULL);
 	ipc_update_pid(&shp->shm_lprid, NULL);
@@ -417,7 +417,7 @@ static void shm_destroy(struct ipc_namespace *ns, struct shmid_kernel *shp)
 static bool shm_may_destroy(struct shmid_kernel *shp)
 {
 	return (shp->shm_nattch == 0) &&
-	       (droid_lkm_shm_rmid_forced(shp->ns) ||
+	       (samspaces_lkm_shm_rmid_forced(shp->ns) ||
 		(shp->shm_perm.mode & SHM_DEST));
 }
 
@@ -489,7 +489,7 @@ static int shm_try_destroy_orphaned(int id, void *p, void *data)
 	return 0;
 }
 
-void droid_lkm_shm_destroy_orphaned(struct ipc_namespace *ns)
+void samspaces_lkm_shm_destroy_orphaned(struct ipc_namespace *ns)
 {
 	down_write(&shm_ids(ns).rwsem);
 	if (shm_ids(ns).in_use) {
@@ -501,7 +501,7 @@ void droid_lkm_shm_destroy_orphaned(struct ipc_namespace *ns)
 }
 
 /* Locking assumes this will only be called with task == current */
-void droid_lkm_exit_shm_impl(struct task_struct *task)
+void samspaces_lkm_exit_shm_impl(struct task_struct *task)
 {
 	for (;;) {
 		struct shmid_kernel *shp;
@@ -509,12 +509,12 @@ void droid_lkm_exit_shm_impl(struct task_struct *task)
 
 		task_lock(task);
 
-		if (list_empty(droid_lkm_task_shm_clist(task))) {
+		if (list_empty(samspaces_lkm_task_shm_clist(task))) {
 			task_unlock(task);
 			break;
 		}
 
-		shp = list_first_entry(droid_lkm_task_shm_clist(task), struct shmid_kernel,
+		shp = list_first_entry(samspaces_lkm_task_shm_clist(task), struct shmid_kernel,
 				shm_clist);
 
 		/*
@@ -531,7 +531,7 @@ void droid_lkm_exit_shm_impl(struct task_struct *task)
 		 * which shmids are orphaned, so that a later set of the sysctl
 		 * can clean them up.
 		 */
-		if (!droid_lkm_shm_rmid_forced(ns))
+		if (!samspaces_lkm_shm_rmid_forced(ns))
 			goto unlink_continue;
 
 		/*
@@ -608,7 +608,7 @@ static int shm_may_split(struct vm_area_struct *vma, unsigned long addr)
 {
 	struct shm_file_data *sfd = shm_file_data(vma->vm_file);
 
-	return droid_lkm_shm_vm_may_split(sfd->vm_ops, vma, addr);
+	return samspaces_lkm_shm_vm_may_split(sfd->vm_ops, vma, addr);
 }
 
 static unsigned long shm_pagesize(struct vm_area_struct *vma)
@@ -736,14 +736,14 @@ static const struct file_operations shm_file_operations_huge = {
 	.get_unmapped_area	= shm_get_unmapped_area,
 	.llseek		= noop_llseek,
 	.fallocate	= shm_fallocate,
-	DROID_LKM_SHM_HUGE_FOP
+	SAMSPACES_LKM_SHM_HUGE_FOP
 };
 
 static const struct vm_operations_struct shm_vm_ops = {
 	.open	= shm_open,	/* callback for a new vm-area open */
 	.close	= shm_close,	/* callback for when the vm-area is released */
 	.fault	= shm_fault,
-	DROID_LKM_SHM_MAY_SPLIT
+	SAMSPACES_LKM_SHM_MAY_SPLIT
 	.pagesize = shm_pagesize,
 #if defined(CONFIG_NUMA)
 	.set_policy = shm_set_policy,
@@ -770,14 +770,14 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
 	char name[13];
 	vm_flags_t acctflag = 0;
 
-	if (size < SHMMIN || size > droid_lkm_shm_ctlmax(ns))
+	if (size < SHMMIN || size > samspaces_lkm_shm_ctlmax(ns))
 		return -EINVAL;
 
 	if (numpages << PAGE_SHIFT < size)
 		return -ENOSPC;
 
-	if (droid_lkm_shm_tot(ns) + numpages < droid_lkm_shm_tot(ns) ||
-	    droid_lkm_shm_tot(ns) + numpages > droid_lkm_shm_ctlall(ns))
+	if (samspaces_lkm_shm_tot(ns) + numpages < samspaces_lkm_shm_tot(ns) ||
+	    samspaces_lkm_shm_tot(ns) + numpages > samspaces_lkm_shm_ctlall(ns))
 		return -ENOSPC;
 
 	shp = kmalloc(sizeof(*shp), GFP_KERNEL_ACCOUNT);
@@ -786,7 +786,7 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
 
 	shp->shm_perm.key = key;
 	shp->shm_perm.mode = (shmflg & S_IRWXUGO);
-	DROID_LKM_SHM_MLOCK(shp) = NULL;
+	SAMSPACES_LKM_SHM_MLOCK(shp) = NULL;
 
 	shp->shm_perm.security = NULL;
 	error = security_shm_alloc(&shp->shm_perm);
@@ -810,8 +810,8 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
 		/* hugetlb_file_setup applies strict accounting */
 		if (shmflg & SHM_NORESERVE)
 			acctflag = VM_NORESERVE;
-		file = droid_lkm_shm_hugetlb_file_setup(name, hugesize, acctflag,
-							&DROID_LKM_SHM_MLOCK(shp),
+		file = samspaces_lkm_shm_hugetlb_file_setup(name, hugesize, acctflag,
+							&SAMSPACES_LKM_SHM_MLOCK(shp),
 							HUGETLB_SHMFS_INODE,
 							(shmflg >> SHM_HUGE_SHIFT) & SHM_HUGE_MASK);
 	} else {
@@ -820,7 +820,7 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
 		 * if it's asked for.
 		 */
 		if  ((shmflg & SHM_NORESERVE) &&
-				droid_lkm_overcommit_memory() != OVERCOMMIT_NEVER)
+				samspaces_lkm_overcommit_memory() != OVERCOMMIT_NEVER)
 			acctflag = VM_NORESERVE;
 		file = shmem_kernel_file_setup(name, size, acctflag);
 	}
@@ -838,14 +838,14 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
 	shp->shm_creator = current;
 
 	/* ipc_addid() locks shp upon success. */
-	error = ipc_addid(&shm_ids(ns), &shp->shm_perm, droid_lkm_shm_ctlmni(ns));
+	error = ipc_addid(&shm_ids(ns), &shp->shm_perm, samspaces_lkm_shm_ctlmni(ns));
 	if (error < 0)
 		goto no_id;
 
 	shp->ns = ns;
 
 	task_lock(current);
-	list_add(&shp->shm_clist, droid_lkm_task_shm_clist(current));
+	list_add(&shp->shm_clist, samspaces_lkm_task_shm_clist(current));
 	task_unlock(current);
 
 	/*
@@ -854,7 +854,7 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
 	 */
 	file_inode(file)->i_ino = shp->shm_perm.id;
 
-	droid_lkm_shm_tot(ns) += numpages;
+	samspaces_lkm_shm_tot(ns) += numpages;
 	error = shp->shm_perm.id;
 
 	ipc_unlock_object(&shp->shm_perm);
@@ -896,7 +896,7 @@ long ksys_shmget(key_t key, size_t size, int shmflg)
 	};
 	struct ipc_params shm_params;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 	shm_params.key = key;
 	shm_params.flg = shmflg;
 	shm_params.u.size = size;
@@ -1106,9 +1106,9 @@ static int shmctl_ipc_info(struct ipc_namespace *ns,
 	int err = security_shm_shmctl(NULL, IPC_INFO);
 	if (!err) {
 		memset(shminfo, 0, sizeof(*shminfo));
-		shminfo->shmmni = shminfo->shmseg = droid_lkm_shm_ctlmni(ns);
-		shminfo->shmmax = droid_lkm_shm_ctlmax(ns);
-		shminfo->shmall = droid_lkm_shm_ctlall(ns);
+		shminfo->shmmni = shminfo->shmseg = samspaces_lkm_shm_ctlmni(ns);
+		shminfo->shmmax = samspaces_lkm_shm_ctlmax(ns);
+		shminfo->shmall = samspaces_lkm_shm_ctlall(ns);
 		shminfo->shmmin = SHMMIN;
 		down_read(&shm_ids(ns).rwsem);
 		err = ipc_get_maxidx(&shm_ids(ns));
@@ -1128,7 +1128,7 @@ static int shmctl_shm_info(struct ipc_namespace *ns,
 		down_read(&shm_ids(ns).rwsem);
 		shm_info->used_ids = shm_ids(ns).in_use;
 		shm_get_stat(ns, &shm_info->shm_rss, &shm_info->shm_swp);
-		shm_info->shm_tot = droid_lkm_shm_tot(ns);
+		shm_info->shm_tot = samspaces_lkm_shm_tot(ns);
 		shm_info->swap_attempts = 0;
 		shm_info->swap_successes = 0;
 		err = ipc_get_maxidx(&shm_ids(ns));
@@ -1249,7 +1249,7 @@ static int shmctl_do_lock(struct ipc_namespace *ns, int shmid, int cmd)
 		goto out_unlock0;
 	}
 
-	if (!ns_capable(droid_lkm_ipcns_user_ns(ns), CAP_IPC_LOCK)) {
+	if (!ns_capable(samspaces_lkm_ipcns_user_ns(ns), CAP_IPC_LOCK)) {
 		kuid_t euid = current_euid();
 
 		if (!uid_eq(euid, shp->shm_perm.uid) &&
@@ -1268,12 +1268,12 @@ static int shmctl_do_lock(struct ipc_namespace *ns, int shmid, int cmd)
 		goto out_unlock0;
 
 	if (cmd == SHM_LOCK) {
-		DROID_LKM_SHM_MLOCK_TYPE *acct = DROID_LKM_SHM_MLOCK_CUR();
+		SAMSPACES_LKM_SHM_MLOCK_TYPE *acct = SAMSPACES_LKM_SHM_MLOCK_CUR();
 
 		err = shmem_lock(shm_file, 1, acct);
 		if (!err && !(shp->shm_perm.mode & SHM_LOCKED)) {
 			shp->shm_perm.mode |= SHM_LOCKED;
-			DROID_LKM_SHM_MLOCK(shp) = acct;
+			SAMSPACES_LKM_SHM_MLOCK(shp) = acct;
 		}
 		goto out_unlock0;
 	}
@@ -1281,9 +1281,9 @@ static int shmctl_do_lock(struct ipc_namespace *ns, int shmid, int cmd)
 	/* SHM_UNLOCK */
 	if (!(shp->shm_perm.mode & SHM_LOCKED))
 		goto out_unlock0;
-	shmem_lock(shm_file, 0, DROID_LKM_SHM_MLOCK(shp));
+	shmem_lock(shm_file, 0, SAMSPACES_LKM_SHM_MLOCK(shp));
 	shp->shm_perm.mode &= ~SHM_LOCKED;
-	DROID_LKM_SHM_MLOCK(shp) = NULL;
+	SAMSPACES_LKM_SHM_MLOCK(shp) = NULL;
 	get_file(shm_file);
 	ipc_unlock_object(&shp->shm_perm);
 	rcu_read_unlock();
@@ -1308,7 +1308,7 @@ static long ksys_shmctl(int shmid, int cmd, struct shmid_ds __user *buf, int ver
 	if (cmd < 0 || shmid < 0)
 		return -EINVAL;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
 	switch (cmd) {
 	case IPC_INFO: {
@@ -1500,7 +1500,7 @@ static long compat_ksys_shmctl(int shmid, int cmd, void __user *uptr, int versio
 	struct shmid64_ds sem64;
 	int err;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
 	if (cmd < 0 || shmid < 0)
 		return -EINVAL;
@@ -1576,7 +1576,7 @@ COMPAT_SYSCALL_DEFINE3(old_shmctl, int, shmid, int, cmd, void __user *, uptr)
  * "raddr" thing points to kernel space, and there has to be a wrapper around
  * this.
  */
-long droid_lkm_do_shmat(int shmid, char __user *shmaddr, int shmflg,
+long samspaces_lkm_do_shmat(int shmid, char __user *shmaddr, int shmflg,
 	      ulong *raddr, unsigned long shmlba)
 {
 	struct shmid_kernel *shp;
@@ -1637,7 +1637,7 @@ long droid_lkm_do_shmat(int shmid, char __user *shmaddr, int shmflg,
 	 * We cannot rely on the fs check since SYSV IPC does have an
 	 * additional creator id...
 	 */
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 	rcu_read_lock();
 	shp = shm_obtain_object_check(ns, shmid);
 	if (IS_ERR(shp)) {
@@ -1705,7 +1705,7 @@ long droid_lkm_do_shmat(int shmid, char __user *shmaddr, int shmflg,
 	if (err)
 		goto out_fput;
 
-	if (mmap_write_lock_killable(droid_lkm_task_mm(current))) {
+	if (mmap_write_lock_killable(samspaces_lkm_task_mm(current))) {
 		err = -EINTR;
 		goto out_fput;
 	}
@@ -1715,18 +1715,18 @@ long droid_lkm_do_shmat(int shmid, char __user *shmaddr, int shmflg,
 		if (addr + size < addr)
 			goto invalid;
 
-		if (find_vma_intersection(droid_lkm_task_mm(current),
+		if (find_vma_intersection(samspaces_lkm_task_mm(current),
 					     addr, addr + size))
 			goto invalid;
 	}
 
-	addr = droid_lkm_do_mmap(file, addr, size, prot, flags, 0, 0, &populate, NULL);
+	addr = samspaces_lkm_do_mmap(file, addr, size, prot, flags, 0, 0, &populate, NULL);
 	*raddr = addr;
 	err = 0;
 	if (IS_ERR_VALUE(addr))
 		err = (long)addr;
 invalid:
-	mmap_write_unlock(droid_lkm_task_mm(current));
+	mmap_write_unlock(samspaces_lkm_task_mm(current));
 	if (populate)
 		mm_populate(addr, populate);
 
@@ -1756,7 +1756,7 @@ SYSCALL_DEFINE3(shmat, int, shmid, char __user *, shmaddr, int, shmflg)
 	unsigned long ret;
 	long err;
 
-	err = droid_lkm_do_shmat(shmid, shmaddr, shmflg, &ret, SHMLBA);
+	err = samspaces_lkm_do_shmat(shmid, shmaddr, shmflg, &ret, SHMLBA);
 	if (err)
 		return err;
 	force_successful_syscall_return();
@@ -1774,7 +1774,7 @@ COMPAT_SYSCALL_DEFINE3(shmat, int, shmid, compat_uptr_t, shmaddr, int, shmflg)
 	unsigned long ret;
 	long err;
 
-	err = droid_lkm_do_shmat(shmid, compat_ptr(shmaddr), shmflg, &ret, COMPAT_SHMLBA);
+	err = samspaces_lkm_do_shmat(shmid, compat_ptr(shmaddr), shmflg, &ret, COMPAT_SHMLBA);
 	if (err)
 		return err;
 	force_successful_syscall_return();
@@ -1788,7 +1788,7 @@ COMPAT_SYSCALL_DEFINE3(shmat, int, shmid, compat_uptr_t, shmaddr, int, shmflg)
  */
 long ksys_shmdt(char __user *shmaddr)
 {
-	struct mm_struct *mm = droid_lkm_task_mm(current);
+	struct mm_struct *mm = samspaces_lkm_task_mm(current);
 	struct vm_area_struct *vma;
 	unsigned long addr = (unsigned long)shmaddr;
 	int retval = -EINVAL;
@@ -1843,7 +1843,7 @@ long ksys_shmdt(char __user *shmaddr)
 			 */
 			file = vma->vm_file;
 			size = i_size_read(file_inode(vma->vm_file));
-			droid_lkm_munmap_locked(mm, vma->vm_start, vma->vm_end,
+			samspaces_lkm_munmap_locked(mm, vma->vm_start, vma->vm_end,
 						NULL);
 			/*
 			 * We discovered the size of the shm segment, so
@@ -1870,7 +1870,7 @@ long ksys_shmdt(char __user *shmaddr)
 		if ((vma->vm_ops == &shm_vm_ops) &&
 		    ((vma->vm_start - addr)/PAGE_SIZE == vma->vm_pgoff) &&
 		    (vma->vm_file == file)) {
-			droid_lkm_munmap_locked(mm, vma->vm_start, vend, NULL);
+			samspaces_lkm_munmap_locked(mm, vma->vm_start, vend, NULL);
 		}
 
 		vma = find_vma(mm, vend);
@@ -1943,9 +1943,9 @@ static int sysvipc_shm_proc_show(struct seq_file *s, void *it)
 /*
  * stable entry for the deferred cleanup in ipc_shim.c
  */
-void droid_lkm_exit_shm(struct task_struct *task)
+void samspaces_lkm_exit_shm(struct task_struct *task)
 {
-	droid_lkm_exit_shm_impl(task);
+	samspaces_lkm_exit_shm_impl(task);
 }
 
 void ds_shm_exit_ns(struct ipc_namespace *ns)

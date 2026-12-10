@@ -3,7 +3,7 @@
 #
 # Copyright (C) 2026 dere3046
 
-DATA=${DATA:-/data/adb/phdroid}
+DATA=${DATA:-/data/adb/samspaces}
 
 rm -rf "$DATA"
-echo "phDroid removed  reboot drops the module from kernel memory"
+echo "SamSpaces removed  reboot drops the module from kernel memory"

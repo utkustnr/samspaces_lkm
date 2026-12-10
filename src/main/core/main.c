@@ -23,25 +23,25 @@
 #include "ds_status.h"
 #include "ipc_mqueue_compat.h"
 
-bool droid_lkm_verbose;
+bool samspaces_lkm_verbose;
 
-module_param_named(verbose, droid_lkm_verbose, bool, 0444);
+module_param_named(verbose, samspaces_lkm_verbose, bool, 0444);
 MODULE_PARM_DESC(verbose, "log every hook entry (on-device crash bisect)");
 
-static bool droid_lkm_mqueue_fs_up;
-static bool droid_lkm_ready;
+static bool samspaces_lkm_mqueue_fs_up;
+static bool samspaces_lkm_ready;
 
-bool droid_lkm_is_ready(void)
+bool samspaces_lkm_is_ready(void)
 {
-	return droid_lkm_ready;
+	return samspaces_lkm_ready;
 }
 
-bool droid_lkm_mqueue_fs_is_up(void)
+bool samspaces_lkm_mqueue_fs_is_up(void)
 {
-	return droid_lkm_mqueue_fs_up;
+	return samspaces_lkm_mqueue_fs_up;
 }
 
-static const char *const droid_lkm_probe_syms[] = {
+static const char *const samspaces_lkm_probe_syms[] = {
 	"do_exit",
 	"kernel_clone",
 	"task_active_pid_ns",
@@ -71,71 +71,71 @@ static const char *const droid_lkm_probe_syms[] = {
 	"switch_task_namespaces",
 };
 
-static void droid_lkm_probe_symbols(void)
+static void samspaces_lkm_probe_symbols(void)
 {
 	int i;
 
-	for (i = 0; i < ARRAY_SIZE(droid_lkm_probe_syms); i++)
-		droid_lkm_dbg("sym %-30s = 0x%lx\n", droid_lkm_probe_syms[i],
-			droid_lkm_sym(droid_lkm_probe_syms[i]));
+	for (i = 0; i < ARRAY_SIZE(samspaces_lkm_probe_syms); i++)
+		samspaces_lkm_dbg("sym %-30s = 0x%lx\n", samspaces_lkm_probe_syms[i],
+			samspaces_lkm_sym(samspaces_lkm_probe_syms[i]));
 }
 
-static void droid_lkm_mqueue_fs_teardown(void)
+static void samspaces_lkm_mqueue_fs_teardown(void)
 {
-	if (droid_lkm_mqueue_fs_up) {
-		droid_lkm_mqueue_fs_exit();
-		droid_lkm_mqueue_fs_up = false;
+	if (samspaces_lkm_mqueue_fs_up) {
+		samspaces_lkm_mqueue_fs_exit();
+		samspaces_lkm_mqueue_fs_up = false;
 	}
 }
 
-static unsigned long __nocfi droid_lkm_hk_resolve(const char *name)
+static unsigned long __nocfi samspaces_lkm_hk_resolve(const char *name)
 {
-	return droid_lkm_sym(name);
+	return samspaces_lkm_sym(name);
 }
 
 /*
  * Pin writes to the kernel's own patch primitive (never a module-mapped fixmap
  * alias); under Samsung RKP, ds_hook_policy_apply() forces kprobes anyway.
  */
-static struct hk_env droid_lkm_hk_env = {
-	.size = sizeof(droid_lkm_hk_env),
-	.resolve = droid_lkm_hk_resolve,
+static struct hk_env samspaces_lkm_hk_env = {
+	.size = sizeof(samspaces_lkm_hk_env),
+	.resolve = samspaces_lkm_hk_resolve,
 	.write = hk_write_kernel,
 };
 
-static int __init droid_lkm_init(void)
+static int __init samspaces_lkm_init(void)
 {
 	bool trusted;
 	int ret;
 
-	ret = ds_compat_init("droid_lkm", "droid_lkm");
+	ret = ds_compat_init("samspaces_lkm", "samspaces_lkm");
 	if (ret)
 		return ret;
 
-	droid_lkm_info("params: verbose=%d skip_sysvipc=%d no_fake_ns=%d\n",
-		droid_lkm_verbose, droid_lkm_slot_skip_sysvipc(),
-		droid_lkm_slot_no_fake_ns());
-	droid_lkm_probe_symbols();
+	samspaces_lkm_info("params: verbose=%d skip_sysvipc=%d no_fake_ns=%d\n",
+		samspaces_lkm_verbose, samspaces_lkm_slot_skip_sysvipc(),
+		samspaces_lkm_slot_no_fake_ns());
+	samspaces_lkm_probe_symbols();
 
-	ret = droid_lkm_ksym_init();
+	ret = samspaces_lkm_ksym_init();
 	if (ret)
 		return ret;
 
-	droid_lkm_layout_init();
-	trusted = droid_lkm_layout_trusted();
+	samspaces_lkm_layout_init();
+	trusted = samspaces_lkm_layout_trusted();
 
-	ret = droid_lkm_caps_init();
+	ret = samspaces_lkm_caps_init();
 	if (ret)
 		goto err_layout;
-	droid_lkm_caps_report();
+	samspaces_lkm_caps_report();
 
-	ret = droid_lkm_munmap_init();
+	ret = samspaces_lkm_munmap_init();
 	if (ret)
 		goto err_layout;
 
-	ret = hk_env_init(&droid_lkm_hk_env);
+	ret = hk_env_init(&samspaces_lkm_hk_env);
 	if (ret) {
-		droid_lkm_err("hk_env_init failed: %d\n", ret);
+		samspaces_lkm_err("hk_env_init failed: %d\n", ret);
 		goto err_layout;
 	}
 	/*
@@ -146,122 +146,122 @@ static int __init droid_lkm_init(void)
 	ds_hook_policy_apply();
 
 	if (trusted) {
-		ret = droid_lkm_pidns_init();
+		ret = samspaces_lkm_pidns_init();
 		if (ret)
 			goto err_hk;
 	} else {
-		droid_lkm_warn("pidns stays off: kernel layout not verified\n");
+		samspaces_lkm_warn("pidns stays off: kernel layout not verified\n");
 	}
 
 	if (trusted) {
-		ret = droid_lkm_ipcns_init();
+		ret = samspaces_lkm_ipcns_init();
 		if (ret)
 			goto err_pidns;
 	} else {
-		droid_lkm_warn("ipcns stays off: kernel layout not verified\n");
+		samspaces_lkm_warn("ipcns stays off: kernel layout not verified\n");
 	}
 
 	if (!trusted) {
-		droid_lkm_info("POSIX mqueue stays off: kernel layout not verified\n");
-	} else if (droid_lkm_mqueue_fs_init()) {
-		droid_lkm_info("POSIX mqueue stays off: %s\n",
-			       droid_lkm_caps.posix_mqueue.reason);
+		samspaces_lkm_info("POSIX mqueue stays off: kernel layout not verified\n");
+	} else if (samspaces_lkm_mqueue_fs_init()) {
+		samspaces_lkm_info("POSIX mqueue stays off: %s\n",
+			       samspaces_lkm_caps.posix_mqueue.reason);
 	} else {
-		droid_lkm_mqueue_fs_up = true;
+		samspaces_lkm_mqueue_fs_up = true;
 	}
 	/* the mqueue owner is settled above, the rest were settled at caps_init */
-	droid_lkm_caps_report_features();
+	samspaces_lkm_caps_report_features();
 
 	if (trusted) {
-		ret = droid_lkm_slot_init();
+		ret = samspaces_lkm_slot_init();
 		if (ret)
 			goto err_ipcns;
 	} else {
-		droid_lkm_warn("syscall slots stay off: kernel layout not verified\n");
+		samspaces_lkm_warn("syscall slots stay off: kernel layout not verified\n");
 	}
 
 	if (trusted) {
-		ret = droid_lkm_proc_init();
+		ret = samspaces_lkm_proc_init();
 		if (ret)
 			goto err_slot;
 	} else {
-		droid_lkm_warn("proc ns view stays off: kernel layout not verified\n");
+		samspaces_lkm_warn("proc ns view stays off: kernel layout not verified\n");
 	}
 
 	if (trusted) {
-		ret = droid_lkm_status_init();
+		ret = samspaces_lkm_status_init();
 		if (ret)
-			droid_lkm_warn("NSpid emulation disabled: %d\n", ret);
+			samspaces_lkm_warn("NSpid emulation disabled: %d\n", ret);
 	} else {
-		droid_lkm_info("NSpid emulation stays off: kernel layout not verified\n");
+		samspaces_lkm_info("NSpid emulation stays off: kernel layout not verified\n");
 	}
 
 	/* every install site has run by now, so this is the load's hook verdict */
 	ds_hook_report();
-	droid_lkm_layout_report();
-	if (droid_lkm_features_init())
-		droid_lkm_warn("features proc file unavailable\n");
+	samspaces_lkm_layout_report();
+	if (samspaces_lkm_features_init())
+		samspaces_lkm_warn("features proc file unavailable\n");
 
 	// the legacy container path is the state the device crashed in
 	if (!ds_hook_critical_ok() && !ds_hook_degrade_enabled()) {
-		droid_lkm_err("a container critical hook did not install, refusing to load: pass degrade=1 to run without it\n");
+		samspaces_lkm_err("a container critical hook did not install, refusing to load: pass degrade=1 to run without it\n");
 		ret = -EOPNOTSUPP;
-		droid_lkm_status_exit();
+		samspaces_lkm_status_exit();
 		goto err_slot;
 	}
 
-	droid_lkm_ready = true;
-	droid_lkm_info("ready\n");
+	samspaces_lkm_ready = true;
+	samspaces_lkm_info("ready\n");
 	return 0;
 
 err_slot:
-	droid_lkm_ready = false;
-	droid_lkm_features_exit();
-	droid_lkm_proc_exit();
-	droid_lkm_slot_exit();
+	samspaces_lkm_ready = false;
+	samspaces_lkm_features_exit();
+	samspaces_lkm_proc_exit();
+	samspaces_lkm_slot_exit();
 err_ipcns:
-	droid_lkm_ipcns_exit();
+	samspaces_lkm_ipcns_exit();
 
-	droid_lkm_mqueue_fs_teardown();
+	samspaces_lkm_mqueue_fs_teardown();
 err_pidns:
-	droid_lkm_pidns_exit();
-	droid_lkm_keepalive_release();
+	samspaces_lkm_pidns_exit();
+	samspaces_lkm_keepalive_release();
 err_hk:
 	ds_hook_exit();
 	hk_env_exit();
 err_layout:
-	droid_lkm_layout_exit();
+	samspaces_lkm_layout_exit();
 	return ret;
 }
 
-static void __exit droid_lkm_exit(void)
+static void __exit samspaces_lkm_exit(void)
 {
-	droid_lkm_ready = false;
+	samspaces_lkm_ready = false;
 
-	if (droid_lkm_pidns_busy() || droid_lkm_ipcns_busy())
-		droid_lkm_warn("live container state at unload; those objects will be leaked\n");
+	if (samspaces_lkm_pidns_busy() || samspaces_lkm_ipcns_busy())
+		samspaces_lkm_warn("live container state at unload; those objects will be leaked\n");
 
-	droid_lkm_status_exit();
-	droid_lkm_features_exit();
-	droid_lkm_proc_exit();
-	droid_lkm_slot_exit();
+	samspaces_lkm_status_exit();
+	samspaces_lkm_features_exit();
+	samspaces_lkm_proc_exit();
+	samspaces_lkm_slot_exit();
 
-	droid_lkm_task_ipc_deferred_run();
-	droid_lkm_ipcns_exit();
+	samspaces_lkm_task_ipc_deferred_run();
+	samspaces_lkm_ipcns_exit();
 
-	droid_lkm_mqueue_fs_teardown();
-	droid_lkm_pidns_exit();
-	droid_lkm_keepalive_release();
+	samspaces_lkm_mqueue_fs_teardown();
+	samspaces_lkm_pidns_exit();
+	samspaces_lkm_keepalive_release();
 	ds_hook_exit();
 	hk_env_exit();
-	droid_lkm_layout_exit();
-	droid_lkm_info("unloaded\n");
+	samspaces_lkm_layout_exit();
+	samspaces_lkm_info("unloaded\n");
 }
 
-module_init(droid_lkm_init);
-module_exit(droid_lkm_exit);
+module_init(samspaces_lkm_init);
+module_exit(samspaces_lkm_exit);
 
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Droidspaces kernel feature shim for stock GKI");
-MODULE_AUTHOR("dere3046");
-MODULE_VERSION("2.0.4");
+MODULE_DESCRIPTION("SamSpaces namespace and IPC kernel shim for Samsung/GKI");
+MODULE_AUTHOR("utkustnr, dere3046");
+MODULE_VERSION("2.1.0");

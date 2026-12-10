@@ -3,8 +3,8 @@
  * Copyright (C) 2026 dere3046
  */
 
-#ifndef DROID_LKM_KSYM_H
-#define DROID_LKM_KSYM_H
+#ifndef SAMSPACES_LKM_KSYM_H
+#define SAMSPACES_LKM_KSYM_H
 
 #include <linux/types.h>
 
@@ -54,7 +54,7 @@ struct kprobe;
 struct proc_ns_operations;
 struct ucounts;
 
-struct droid_lkm_ksym {
+struct samspaces_lkm_ksym {
 
 	int (*proc_alloc_inum)(unsigned int *inum);
 	void (*proc_free_inum)(unsigned int inum);
@@ -90,7 +90,7 @@ struct droid_lkm_ksym {
 	s64 (*__percpu_counter_sum)(struct percpu_counter *fbc);
 
 	int (*shmem_lock)(struct file *file, int lock,
-			  DROID_LKM_SHMEM_LOCK_PARAM);
+			  SAMSPACES_LKM_SHMEM_LOCK_PARAM);
 	struct file *(*shmem_kernel_file_setup)(const char *name, loff_t size,
 						unsigned long flags);
 	void (*shmem_unlock_mapping)(struct address_space *mapping);
@@ -114,7 +114,7 @@ struct droid_lkm_ksym {
 	 * trimmed from some GKI kernels by TRIM_UNUSED_KSYMS, so they resolve at
 	 * load time like the rest of the table.
 	 */
-	int (*inode_permission)(DROID_LKM_IDMAP_PARAM struct inode *inode,
+	int (*inode_permission)(SAMSPACES_LKM_IDMAP_PARAM struct inode *inode,
 				int mask);
 	int (*mnt_want_write)(struct vfsmount *mnt);
 	void (*mnt_drop_write)(struct vfsmount *mnt);
@@ -180,8 +180,8 @@ struct droid_lkm_ksym {
 	 */
 	struct ucounts *(*ucounts_get)(struct ucounts *ucounts);
 	void (*ucounts_put)(struct ucounts *ucounts);
-	long (*ucounts_inc_rlimit)(struct ucounts *ucounts, droid_lkm_rlimit_type type, long v);
-	bool (*ucounts_dec_rlimit)(struct ucounts *ucounts, droid_lkm_rlimit_type type, long v);
+	long (*ucounts_inc_rlimit)(struct ucounts *ucounts, samspaces_lkm_rlimit_type type, long v);
+	bool (*ucounts_dec_rlimit)(struct ucounts *ucounts, samspaces_lkm_rlimit_type type, long v);
 
 	/*
 	 * kernel helpers that a stock GKI image may not export. linking them
@@ -203,9 +203,9 @@ struct droid_lkm_ksym {
 	void (*put_ipc_ns)(struct ipc_namespace *ns);
 	pid_t (*pid_nr_ns)(struct pid *pid, struct pid_namespace *ns);
 	pid_t (*pid_vnr)(struct pid *pid);
-	int (*proc_dointvec_minmax)(DROID_LKM_CTL_TABLE *table, int write,
+	int (*proc_dointvec_minmax)(SAMSPACES_LKM_CTL_TABLE *table, int write,
 				    void *buffer, size_t *lenp, loff_t *ppos);
-	int (*proc_doulongvec_minmax)(DROID_LKM_CTL_TABLE *table, int write,
+	int (*proc_doulongvec_minmax)(SAMSPACES_LKM_CTL_TABLE *table, int write,
 				      void *buffer, size_t *lenp,
 				      loff_t *ppos);
 	int (*register_kprobe)(struct kprobe *p);
@@ -218,7 +218,7 @@ struct droid_lkm_ksym {
 	int (*down_write_killable)(struct rw_semaphore *sem);
 	int (*radix_tree_tagged)(const struct radix_tree_root *root,
 				 unsigned int tag);
-	int (*vfs_unlink)(DROID_LKM_IDMAP_PARAM struct inode *dir,
+	int (*vfs_unlink)(SAMSPACES_LKM_IDMAP_PARAM struct inode *dir,
 			  struct dentry *dentry, struct inode **deleted);
 	struct ctl_table_header *(*register_sysctl)(const char *path,
 						    struct ctl_table *table);
@@ -266,20 +266,20 @@ struct droid_lkm_ksym {
 };
 
 /* false when the text patch path cannot run, one warning names what is missing */
-bool droid_lkm_text_patch_ready(void);
+bool samspaces_lkm_text_patch_ready(void);
 
 /* with USER_NS off current_user_ns() is &init_user_ns, resolve it */
-struct user_namespace *droid_lkm_current_user_ns(void);
+struct user_namespace *samspaces_lkm_current_user_ns(void);
 
 /* get_user_ns() returns &init_user_ns when USER_NS is off */
-struct user_namespace *droid_lkm_get_user_ns(struct user_namespace *ns);
+struct user_namespace *samspaces_lkm_get_user_ns(struct user_namespace *ns);
 
 /*
  * one line per symbol, ds_ksym.c expands its binding table from this list. the
  * order follows the table's groups: core helpers, security and audit, the 5.10
  * ucounts pair, then the helpers a stock image may omit
  */
-#define DROID_LKM_SYM_LIST(X) \
+#define SAMSPACES_LKM_SYM_LIST(X) \
 	X(proc_alloc_inum, "proc_alloc_inum") \
 	X(proc_free_inum, "proc_free_inum") \
 	X(disable_pid_allocation, "disable_pid_allocation") \
@@ -380,14 +380,14 @@ struct user_namespace *droid_lkm_get_user_ns(struct user_namespace *ns);
 	X(init_user_ns, "init_user_ns") \
 	X(init_task, "init_task")
 
-extern struct droid_lkm_ksym droid_lkm_ks;
+extern struct samspaces_lkm_ksym samspaces_lkm_ks;
 
-extern int *droid_lkm_ks_sysctl_overcommit_memory;
+extern int *samspaces_lkm_ks_sysctl_overcommit_memory;
 
 /* data symbols of the same class, dereferenced through these pointers */
-extern rwlock_t *droid_lkm_ks_tasklist_lock;
-extern const struct proc_ns_operations *droid_lkm_ks_ipcns_operations;
+extern rwlock_t *samspaces_lkm_ks_tasklist_lock;
+extern const struct proc_ns_operations *samspaces_lkm_ks_ipcns_operations;
 
-int droid_lkm_ksym_init(void);
+int samspaces_lkm_ksym_init(void);
 
 #endif

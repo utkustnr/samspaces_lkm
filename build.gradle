@@ -62,16 +62,16 @@ def normalizeFlavor = { Object raw ->
 
 def resolveCoreKo = { String fl, String k ->
     if (fl == 'standard') {
-        def p = new File(outDir.asFile, "${k}/droid_lkm.ko")
+        def p = new File(outDir.asFile, "${k}/samspaces_lkm.ko")
         return p.isFile() ? p : null
     }
     if (fl == 'native') {
-        def p1 = new File(outNativeDir.asFile, "${k}/droid_lkm.ko")
-        def p2 = new File(outDir.asFile, "${k}/droid_lkm_native.ko")
+        def p1 = new File(outNativeDir.asFile, "${k}/samspaces_lkm.ko")
+        def p2 = new File(outDir.asFile, "${k}/samspaces_lkm_native.ko")
         return p1.isFile() ? p1 : (p2.isFile() ? p2 : null)
     }
-    def b1 = new File(outBothDir.asFile, "${k}/droid_lkm.ko")
-    def b2 = new File(outDir.asFile, "${k}/droid_lkm_both.ko")
+    def b1 = new File(outBothDir.asFile, "${k}/samspaces_lkm.ko")
+    def b2 = new File(outDir.asFile, "${k}/samspaces_lkm_both.ko")
     return b1.isFile() ? b1 : (b2.isFile() ? b2 : null)
 }
 
@@ -86,13 +86,13 @@ def collectKmisForFlavor = { String fl ->
         }
     }
     if (fl == 'standard') {
-        scanBase(outDir.asFile, 'droid_lkm.ko')
+        scanBase(outDir.asFile, 'samspaces_lkm.ko')
     } else if (fl == 'native') {
-        scanBase(outNativeDir.asFile, 'droid_lkm.ko')
-        scanBase(outDir.asFile, 'droid_lkm_native.ko')
+        scanBase(outNativeDir.asFile, 'samspaces_lkm.ko')
+        scanBase(outDir.asFile, 'samspaces_lkm_native.ko')
     } else {
-        scanBase(outBothDir.asFile, 'droid_lkm.ko')
-        scanBase(outDir.asFile, 'droid_lkm_both.ko')
+        scanBase(outBothDir.asFile, 'samspaces_lkm.ko')
+        scanBase(outDir.asFile, 'samspaces_lkm_both.ko')
     }
     return dirs.sort()
 }
@@ -112,7 +112,7 @@ def resolveWebuiDir = { String fl ->
 def registerFlavorTasks = { String fl, boolean primary ->
     def spec = flavorSpecs[fl]
     def fullPropVer = "${modVersion}${spec.propSuffix}"
-    def zipName = "phDroid-${modVersion}${spec.zipSuffix}.zip"
+    def zipName = "SamSpaces-${modVersion}${spec.zipSuffix}.zip"
     def stageDir = primary ? layout.buildDirectory.dir('module') : layout.buildDirectory.dir("module-${fl}")
     def stageTaskName = primary ? 'stageModule' : "stage${spec.taskSuffix}"
     def pkgTaskName = primary ? 'packageModule' : "package${spec.taskSuffix}"
@@ -133,12 +133,12 @@ def registerFlavorTasks = { String fl, boolean primary ->
             }
             filesMatching('customize.sh') {
                 filter { line ->
-                    line.trim() == '# @@PHDROID_CUSTOMIZE_VARIANTS@@' ? custSnippet : line
+                    line.trim() == '# @@SAMSPACES_CUSTOMIZE_VARIANTS@@' ? custSnippet : line
                 }
             }
             filesMatching('service.sh') {
                 filter { line ->
-                    line.trim() == '# @@PHDROID_SERVICE_VARIANTS@@' ? svcSnippet : line
+                    line.trim() == '# @@SAMSPACES_SERVICE_VARIANTS@@' ? svcSnippet : line
                 }
             }
         }
@@ -155,13 +155,13 @@ def registerFlavorTasks = { String fl, boolean primary ->
             if (coreKo != null) {
                 from(coreKo) {
                     into "bin/${k}"
-                    rename { 'droid_lkm.ko' }
+                    rename { 'samspaces_lkm.ko' }
                 }
             }
             def kMisc = [
-                new File(outDir.asFile, "${k}/droid_lkm_misc.ko"),
-                new File(outNativeDir.asFile, "${k}/droid_lkm_misc.ko"),
-                new File(outBothDir.asFile, "${k}/droid_lkm_misc.ko")
+                new File(outDir.asFile, "${k}/samspaces_devtmpfs.ko"),
+                new File(outNativeDir.asFile, "${k}/samspaces_devtmpfs.ko"),
+                new File(outBothDir.asFile, "${k}/samspaces_devtmpfs.ko")
             ].find { it.isFile() }
             if (kMisc != null) {
                 from(kMisc) { into "bin/${k}" }
@@ -179,7 +179,7 @@ def registerFlavorTasks = { String fl, boolean primary ->
         doLast {
             ['customize.sh', 'service.sh'].each { scriptName ->
                 def staged = new File(stageDir.get().asFile, scriptName)
-                if (!staged.isFile() || staged.getText('UTF-8').contains('@@PHDROID_')) {
+                if (!staged.isFile() || staged.getText('UTF-8').contains('@@SAMSPACES_')) {
                     throw new GradleException("${scriptName} placeholder substitution failed for flavor ${fl}")
                 }
             }

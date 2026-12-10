@@ -3,118 +3,118 @@
  * Copyright (C) 2026 dere3046
  */
 
-#ifndef DROID_LKM_DS_TI_H
-#define DROID_LKM_DS_TI_H
+#ifndef SAMSPACES_LKM_DS_TI_H
+#define SAMSPACES_LKM_DS_TI_H
 
 #include <linux/types.h>
 #include <linux/version.h>
 
 // offsets come from the running kernel BTF
 // a field the running kernel does not place where the headers do is refused
-enum droid_lkm_field_id {
-	DROID_LKM_F_IPC_NS_IDS,
-	DROID_LKM_F_IPC_NS_MQ_MNT,
-	DROID_LKM_F_IPC_NS_USER_NS,
-	DROID_LKM_F_IPC_NS_UCOUNTS,
-	DROID_LKM_F_IPC_NS_NS,
-	DROID_LKM_F_PID_NS_IDR,
-	DROID_LKM_F_PID_NS_LEVEL,
-	DROID_LKM_F_PID_NS_PARENT,
-	DROID_LKM_F_PID_NS_PID_CACHEP,
-	DROID_LKM_F_PID_NS_CHILD_REAPER,
-	DROID_LKM_F_PID_NS_USER_NS,
-	DROID_LKM_F_PID_NS_UCOUNTS,
-	DROID_LKM_F_PID_NS_PID_ALLOCATED,
-	DROID_LKM_F_PID_NS_NS,
-	DROID_LKM_F_PID_NS_REBOOT,
-	DROID_LKM_F_NSPROXY_IPC_NS,
-	DROID_LKM_F_NSPROXY_PID_NS_FOR_CHILDREN,
-	DROID_LKM_F_NSPROXY_UTS_NS,
-	DROID_LKM_F_NSPROXY_MNT_NS,
-	DROID_LKM_F_NSPROXY_NET_NS,
-	DROID_LKM_F_TASK_PID,
-	DROID_LKM_F_TASK_TGID,
-	DROID_LKM_F_TASK_COMM,
-	DROID_LKM_F_TASK_NSPROXY,
-	DROID_LKM_F_TASK_THREAD_PID,
-	DROID_LKM_F_TASK_TASKS,
-	DROID_LKM_F_TASK_REAL_CRED,
-	DROID_LKM_F_TASK_CRED,
-	DROID_LKM_F_TASK_GROUP_LEADER,
-	DROID_LKM_F_TASK_REAL_PARENT,
-	DROID_LKM_F_TASK_SIGNAL,
-	DROID_LKM_F_TASK_SIGHAND,
-	DROID_LKM_F_TASK_MM,
-	DROID_LKM_F_TASK_FS,
-	DROID_LKM_F_TASK_FLAGS,
-	DROID_LKM_F_TASK_SE,
-	DROID_LKM_F_SEQ_FILE_BUF,
-	DROID_LKM_F_SEQ_FILE_COUNT,
-	DROID_LKM_F_SEQ_FILE_SIZE,
-	DROID_LKM_F_PID_LEVEL,
-	DROID_LKM_F_PID_NUMBERS,
-	DROID_LKM_F_UPID_NR,
-	DROID_LKM_F_UPID_NS,
-	DROID_LKM_F_IPC_NS_MQ_QUEUES_MAX,
-	DROID_LKM_F_IPC_NS_MQ_MSG_MAX,
-	DROID_LKM_F_IPC_NS_MQ_MSGSIZE_MAX,
-	DROID_LKM_F_IPC_NS_MQ_MSG_DEFAULT,
-	DROID_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT,
-	DROID_LKM_F_IPC_NS_SEM_CTLS,
-	DROID_LKM_F_IPC_NS_USED_SEMS,
-	DROID_LKM_F_IPC_NS_MSG_CTLMAX,
-	DROID_LKM_F_IPC_NS_MSG_CTLMNB,
-	DROID_LKM_F_IPC_NS_MSG_CTLMNI,
-	DROID_LKM_F_IPC_NS_SHM_CTLMAX,
-	DROID_LKM_F_IPC_NS_SHM_CTLALL,
-	DROID_LKM_F_IPC_NS_SHM_CTLMNI,
-	DROID_LKM_F_IPC_NS_SHM_RMID_FORCED,
-	DROID_LKM_F_IPC_NS_SHM_TOT,
-	DROID_LKM_F_IPC_NS_MQ_QUEUES_COUNT,
+enum samspaces_lkm_field_id {
+	SAMSPACES_LKM_F_IPC_NS_IDS,
+	SAMSPACES_LKM_F_IPC_NS_MQ_MNT,
+	SAMSPACES_LKM_F_IPC_NS_USER_NS,
+	SAMSPACES_LKM_F_IPC_NS_UCOUNTS,
+	SAMSPACES_LKM_F_IPC_NS_NS,
+	SAMSPACES_LKM_F_PID_NS_IDR,
+	SAMSPACES_LKM_F_PID_NS_LEVEL,
+	SAMSPACES_LKM_F_PID_NS_PARENT,
+	SAMSPACES_LKM_F_PID_NS_PID_CACHEP,
+	SAMSPACES_LKM_F_PID_NS_CHILD_REAPER,
+	SAMSPACES_LKM_F_PID_NS_USER_NS,
+	SAMSPACES_LKM_F_PID_NS_UCOUNTS,
+	SAMSPACES_LKM_F_PID_NS_PID_ALLOCATED,
+	SAMSPACES_LKM_F_PID_NS_NS,
+	SAMSPACES_LKM_F_PID_NS_REBOOT,
+	SAMSPACES_LKM_F_NSPROXY_IPC_NS,
+	SAMSPACES_LKM_F_NSPROXY_PID_NS_FOR_CHILDREN,
+	SAMSPACES_LKM_F_NSPROXY_UTS_NS,
+	SAMSPACES_LKM_F_NSPROXY_MNT_NS,
+	SAMSPACES_LKM_F_NSPROXY_NET_NS,
+	SAMSPACES_LKM_F_TASK_PID,
+	SAMSPACES_LKM_F_TASK_TGID,
+	SAMSPACES_LKM_F_TASK_COMM,
+	SAMSPACES_LKM_F_TASK_NSPROXY,
+	SAMSPACES_LKM_F_TASK_THREAD_PID,
+	SAMSPACES_LKM_F_TASK_TASKS,
+	SAMSPACES_LKM_F_TASK_REAL_CRED,
+	SAMSPACES_LKM_F_TASK_CRED,
+	SAMSPACES_LKM_F_TASK_GROUP_LEADER,
+	SAMSPACES_LKM_F_TASK_REAL_PARENT,
+	SAMSPACES_LKM_F_TASK_SIGNAL,
+	SAMSPACES_LKM_F_TASK_SIGHAND,
+	SAMSPACES_LKM_F_TASK_MM,
+	SAMSPACES_LKM_F_TASK_FS,
+	SAMSPACES_LKM_F_TASK_FLAGS,
+	SAMSPACES_LKM_F_TASK_SE,
+	SAMSPACES_LKM_F_SEQ_FILE_BUF,
+	SAMSPACES_LKM_F_SEQ_FILE_COUNT,
+	SAMSPACES_LKM_F_SEQ_FILE_SIZE,
+	SAMSPACES_LKM_F_PID_LEVEL,
+	SAMSPACES_LKM_F_PID_NUMBERS,
+	SAMSPACES_LKM_F_UPID_NR,
+	SAMSPACES_LKM_F_UPID_NS,
+	SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_MAX,
+	SAMSPACES_LKM_F_IPC_NS_MQ_MSG_MAX,
+	SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_MAX,
+	SAMSPACES_LKM_F_IPC_NS_MQ_MSG_DEFAULT,
+	SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT,
+	SAMSPACES_LKM_F_IPC_NS_SEM_CTLS,
+	SAMSPACES_LKM_F_IPC_NS_USED_SEMS,
+	SAMSPACES_LKM_F_IPC_NS_MSG_CTLMAX,
+	SAMSPACES_LKM_F_IPC_NS_MSG_CTLMNB,
+	SAMSPACES_LKM_F_IPC_NS_MSG_CTLMNI,
+	SAMSPACES_LKM_F_IPC_NS_SHM_CTLMAX,
+	SAMSPACES_LKM_F_IPC_NS_SHM_CTLALL,
+	SAMSPACES_LKM_F_IPC_NS_SHM_CTLMNI,
+	SAMSPACES_LKM_F_IPC_NS_SHM_RMID_FORCED,
+	SAMSPACES_LKM_F_IPC_NS_SHM_TOT,
+	SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_COUNT,
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
 	// per ns sysctl sets exist from 6.1 on
-	DROID_LKM_F_IPC_NS_MQ_SET,
-	DROID_LKM_F_IPC_NS_IPC_SET,
-	DROID_LKM_F_IPC_NS_MQ_SYSCTLS,
-	DROID_LKM_F_IPC_NS_IPC_SYSCTLS,
+	SAMSPACES_LKM_F_IPC_NS_MQ_SET,
+	SAMSPACES_LKM_F_IPC_NS_IPC_SET,
+	SAMSPACES_LKM_F_IPC_NS_MQ_SYSCTLS,
+	SAMSPACES_LKM_F_IPC_NS_IPC_SYSCTLS,
 #endif
-	DROID_LKM_FIELD_COUNT
+	SAMSPACES_LKM_FIELD_COUNT
 };
 
 // sizes needed to walk a flexible array
-enum droid_lkm_type_id {
-	DROID_LKM_T_UPID,
-	DROID_LKM_T_PID_NAMESPACE,
-	DROID_LKM_T_IPC_IDS,
-	DROID_LKM_TYPE_COUNT
+enum samspaces_lkm_type_id {
+	SAMSPACES_LKM_T_UPID,
+	SAMSPACES_LKM_T_PID_NAMESPACE,
+	SAMSPACES_LKM_T_IPC_IDS,
+	SAMSPACES_LKM_TYPE_COUNT
 };
 
 struct seq_file;
 
-void droid_lkm_layout_init(void);
-void droid_lkm_layout_exit(void);
-void droid_lkm_layout_report(void);
-bool droid_lkm_layout_trusted(void);
-void droid_lkm_layout_show(struct seq_file *m);
-u32 droid_lkm_pidns_size(void);
+void samspaces_lkm_layout_init(void);
+void samspaces_lkm_layout_exit(void);
+void samspaces_lkm_layout_report(void);
+bool samspaces_lkm_layout_trusted(void);
+void samspaces_lkm_layout_show(struct seq_file *m);
+u32 samspaces_lkm_pidns_size(void);
 
 // running kernel sizeof or 0 when refused
-u32 droid_lkm_layout_type_size(enum droid_lkm_type_id id);
+u32 samspaces_lkm_layout_type_size(enum samspaces_lkm_type_id id);
 
 /*
  * the table is the only way a namespace member is reached, so verifying the
  * ones the port asks for covers every access
  */
-bool droid_lkm_layout_ipcns_ok(u8 need);
-bool droid_lkm_layout_type_ok(enum droid_lkm_type_id id);
+bool samspaces_lkm_layout_ipcns_ok(u8 need);
+bool samspaces_lkm_layout_type_ok(enum samspaces_lkm_type_id id);
 
 // running kernel offset or 0 when refused
-// callers check droid_lkm_layout_ok() first
-u32 droid_lkm_layout_off(enum droid_lkm_field_id id);
-u32 droid_lkm_layout_build_off(enum droid_lkm_field_id id);
-bool droid_lkm_layout_ok(enum droid_lkm_field_id id);
+// callers check samspaces_lkm_layout_ok() first
+u32 samspaces_lkm_layout_off(enum samspaces_lkm_field_id id);
+u32 samspaces_lkm_layout_build_off(enum samspaces_lkm_field_id id);
+bool samspaces_lkm_layout_ok(enum samspaces_lkm_field_id id);
 
 // NULL when the field is refused
-void *droid_lkm_layout_ptr(void *base, enum droid_lkm_field_id id);
+void *samspaces_lkm_layout_ptr(void *base, enum samspaces_lkm_field_id id);
 
-#endif /* DROID_LKM_DS_TI_H */
+#endif /* SAMSPACES_LKM_DS_TI_H */

@@ -5,7 +5,7 @@
 
 SKIPUNZIP=1
 
-DATA=${DATA:-/data/adb/phdroid}
+DATA=${DATA:-/data/adb/samspaces}
 
 command -v ui_print >/dev/null || ui_print() { echo "$1"; }
 command -v abort >/dev/null || abort() { ui_print "$1"; exit 1; }
@@ -75,12 +75,12 @@ detect_modules() {
     local mods=""
     local f name
 
-    [ -f "$dir/droid_lkm.ko" ] && mods="droid_lkm"
+    [ -f "$dir/samspaces_lkm.ko" ] && mods="samspaces_lkm"
     for f in "$dir"/*.ko; do
         [ -f "$f" ] || continue
         name=${f##*/}
         name=${name%.ko}
-        [ "$name" = "droid_lkm" ] && continue
+        [ "$name" = "samspaces_lkm" ] && continue
         mods="${mods:+$mods }$name"
     done
     printf '%s\n' "$mods"
@@ -95,12 +95,12 @@ normalize_pid_impl() {
     local f=$2
     [ -f "$f" ] || return 0
     if grep -q "pid_impl=$bad" "$f" 2>/dev/null; then
-        sed "s/[[:space:]]*pid_impl=$bad//g; s/droid_lkm=[[:space:]]*\$/droid_lkm=/g" \
+        sed "s/[[:space:]]*pid_impl=$bad//g; s/samspaces_lkm=[[:space:]]*\$/samspaces_lkm=/g" \
             "$f" > "$f.tmp" && mv -f "$f.tmp" "$f" && chmod 0644 "$f"
     fi
 }
 
-# @@PHDROID_CUSTOMIZE_VARIANTS@@
+# @@SAMSPACES_CUSTOMIZE_VARIANTS@@
 
 seed_data() {
     local kmis first_kmi mods

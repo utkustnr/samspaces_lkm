@@ -6,7 +6,7 @@
 #ifndef DS_FEATURES_H
 #define DS_FEATURES_H
 
-int droid_lkm_features_init(void);
-void droid_lkm_features_exit(void);
+int samspaces_lkm_features_init(void);
+void samspaces_lkm_features_exit(void);
 
 #endif

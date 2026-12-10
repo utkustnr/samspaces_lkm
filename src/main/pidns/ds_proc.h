@@ -4,13 +4,13 @@
  */
 
 
-#ifndef DROID_LKM_PROC_H
-#define DROID_LKM_PROC_H
+#ifndef SAMSPACES_LKM_PROC_H
+#define SAMSPACES_LKM_PROC_H
 
 #include <linux/types.h>
 
-int droid_lkm_proc_init(void);
-void droid_lkm_proc_exit(void);
-bool droid_lkm_proc_ready(void);
+int samspaces_lkm_proc_init(void);
+void samspaces_lkm_proc_exit(void);
+bool samspaces_lkm_proc_ready(void);
 
 #endif

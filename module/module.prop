@@ -1,6 +1,6 @@
-id=phdroid
-name=phDroid
-version=2.0.4
-versionCode=10
-author=Dere3046 XiYueSauce
-description=patchHarmony wrapper
+id=samspaces
+name=SamSpaces
+version=2.1.0
+versionCode=11
+author=utkustnr (based on dere3046)
+description=Samsung GKI kernel modules for Droidspaces (PID/IPC namespaces, SysV IPC, POSIX mqueue, devtmpfs)

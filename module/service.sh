@@ -4,10 +4,10 @@
 # Copyright (C) 2026 dere3046
 
 MODDIR=${MODDIR:-${0%/*}}
-DATA=${DATA:-/data/adb/phdroid}
+DATA=${DATA:-/data/adb/samspaces}
 CONF=$DATA/config.conf
 DEF_CONF=$MODDIR/config.conf
-LOG=$DATA/phdroid.log
+LOG=$DATA/samspaces.log
 AUTO=$DATA/auto
 MARK=$DATA/insmod
 BLOCK=$DATA/blocked
@@ -27,15 +27,15 @@ detect_modules() {
     local mods=""
     local f name
 
-    for f in "$MODDIR"/bin/*/droid_lkm.ko; do
-        [ -f "$f" ] && mods="droid_lkm"
+    for f in "$MODDIR"/bin/*/samspaces_lkm.ko; do
+        [ -f "$f" ] && mods="samspaces_lkm"
         break
     done
     for f in "$MODDIR"/bin/*/*.ko; do
         [ -f "$f" ] || continue
         name=${f##*/}
         name=${name%.ko}
-        [ "$name" = "droid_lkm" ] && continue
+        [ "$name" = "samspaces_lkm" ] && continue
         mods="${mods:+$mods }$name"
     done
     printf '%s\n' "$mods"
@@ -56,7 +56,7 @@ strip_param_tok() {
     printf '%s\n' "$out"
 }
 
-# @@PHDROID_SERVICE_VARIANTS@@
+# @@SAMSPACES_SERVICE_VARIANTS@@
 
 ensure_conf() {
     local mods
@@ -161,7 +161,7 @@ install_with_conf() {
             return 1
         fi
         if [ "$rc" -ne 0 ]; then
-            if [ "$m" = "droid_lkm_misc" ]; then
+            if [ "$m" = "samspaces_devtmpfs" ]; then
                 log "[$mode] skip optional $m.ko absent"
                 continue
             fi

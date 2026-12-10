@@ -32,7 +32,7 @@
 #include <linux/path.h>
 
 #include "ds.h"
-#ifdef DROID_LKM_NATIVE_PID
+#ifdef SAMSPACES_LKM_NATIVE_PID
 #include "native_pid.h"
 #include "compat/nsproxy.h"
 #endif
@@ -42,82 +42,82 @@
 #include "ds_nsops.h"
 
 /* for_each_process_thread embeds &init_task, a trimmed image may not export it */
-#define droid_lkm_for_each_process_thread(p, t)				\
-	for ((p) = droid_lkm_ks.init_task;				\
-	     ((p) = droid_lkm_next_task(p)) != droid_lkm_ks.init_task; )	\
+#define samspaces_lkm_for_each_process_thread(p, t)				\
+	for ((p) = samspaces_lkm_ks.init_task;				\
+	     ((p) = samspaces_lkm_next_task(p)) != samspaces_lkm_ks.init_task; )	\
 		for ((t) = (p); (t); (t) = NULL)
 #include "ds_pidns.h"
 #include "ipc_sysctl.h"
 
-bool droid_lkm_task_ipc_exit_defer(struct task_struct *tsk);
-void droid_lkm_task_ipc_deferred_run(void);
-bool droid_lkm_task_ipc_deferred_pending(void);
+bool samspaces_lkm_task_ipc_exit_defer(struct task_struct *tsk);
+void samspaces_lkm_task_ipc_deferred_run(void);
+bool samspaces_lkm_task_ipc_deferred_pending(void);
 
-static struct kmem_cache *droid_lkm_pidns_cachep;
+static struct kmem_cache *samspaces_lkm_pidns_cachep;
 
-static const struct proc_ns_operations *droid_lkm_pidns_neutral_ops;
+static const struct proc_ns_operations *samspaces_lkm_pidns_neutral_ops;
 
-static struct task_struct *droid_lkm_pidns_retire_reaper;
+static struct task_struct *samspaces_lkm_pidns_retire_reaper;
 
-#if defined(DROID_LKM_NATIVE_PID) && !defined(DROID_LKM_PID_BOTH)
-#define DROID_LKM_PID_DEFAULT "native"
+#if defined(SAMSPACES_LKM_NATIVE_PID) && !defined(SAMSPACES_LKM_PID_BOTH)
+#define SAMSPACES_LKM_PID_DEFAULT "native"
 #else
-#define DROID_LKM_PID_DEFAULT "main"
+#define SAMSPACES_LKM_PID_DEFAULT "main"
 #endif
-static char droid_lkm_pid_impl[8] = DROID_LKM_PID_DEFAULT;
-module_param_string(pid_impl, droid_lkm_pid_impl, sizeof(droid_lkm_pid_impl), 0444);
+static char samspaces_lkm_pid_impl[8] = SAMSPACES_LKM_PID_DEFAULT;
+module_param_string(pid_impl, samspaces_lkm_pid_impl, sizeof(samspaces_lkm_pid_impl), 0444);
 MODULE_PARM_DESC(pid_impl, "pid namespace backend: main or native");
-static bool droid_lkm_pid_use_native;
-static bool droid_lkm_nsproxy_enable;
-module_param_named(nsproxy, droid_lkm_nsproxy_enable, bool, 0444);
+static bool samspaces_lkm_pid_use_native;
+static bool samspaces_lkm_nsproxy_enable;
+module_param_named(nsproxy, samspaces_lkm_nsproxy_enable, bool, 0444);
 MODULE_PARM_DESC(nsproxy, "take over nsproxy lifecycle, default 0");
-#ifdef DROID_LKM_PID_BOTH
-#define DROID_LKM_PID_BACKENDS "both"
+#ifdef SAMSPACES_LKM_PID_BOTH
+#define SAMSPACES_LKM_PID_BACKENDS "both"
 #else
-#ifdef DROID_LKM_NATIVE_PID
-#define DROID_LKM_PID_BACKENDS "native"
+#ifdef SAMSPACES_LKM_NATIVE_PID
+#define SAMSPACES_LKM_PID_BACKENDS "native"
 #else
-#define DROID_LKM_PID_BACKENDS "main"
+#define SAMSPACES_LKM_PID_BACKENDS "main"
 #endif
 #endif
 
-MODULE_INFO(pid_backends, DROID_LKM_PID_BACKENDS);
+MODULE_INFO(pid_backends, SAMSPACES_LKM_PID_BACKENDS);
 
-bool droid_lkm_pidns_nsproxy_enabled(void) { return droid_lkm_nsproxy_enable; }
-const char *droid_lkm_pidns_impl_name(void)
+bool samspaces_lkm_pidns_nsproxy_enabled(void) { return samspaces_lkm_nsproxy_enable; }
+const char *samspaces_lkm_pidns_impl_name(void)
 {
-	return droid_lkm_pid_use_native ? "native" : "main";
+	return samspaces_lkm_pid_use_native ? "native" : "main";
 }
-const char *droid_lkm_pidns_backends(void)
+const char *samspaces_lkm_pidns_backends(void)
 {
-	return DROID_LKM_PID_BACKENDS;
+	return SAMSPACES_LKM_PID_BACKENDS;
 }
-static struct kmem_cache *droid_lkm_pid_cache[MAX_PID_NS_LEVEL];
-static DEFINE_MUTEX(droid_lkm_pid_caches_mutex);
+static struct kmem_cache *samspaces_lkm_pid_cache[MAX_PID_NS_LEVEL];
+static DEFINE_MUTEX(samspaces_lkm_pid_caches_mutex);
 
-struct droid_lkm_pidns_entry {
+struct samspaces_lkm_pidns_entry {
 	struct list_head node;
 	struct list_head zap_node;
 	struct pid_namespace *ns;
 	bool zap_queued;
 };
 
-static LIST_HEAD(droid_lkm_pidns_list);
-static DEFINE_SPINLOCK(droid_lkm_pidns_lock);
+static LIST_HEAD(samspaces_lkm_pidns_list);
+static DEFINE_SPINLOCK(samspaces_lkm_pidns_lock);
 
-static struct task_struct *droid_lkm_reaper_task;
+static struct task_struct *samspaces_lkm_reaper_task;
 
-static LIST_HEAD(droid_lkm_zap_list);
-static DEFINE_SPINLOCK(droid_lkm_zap_lock);
-static DECLARE_WAIT_QUEUE_HEAD(droid_lkm_zap_wq);
+static LIST_HEAD(samspaces_lkm_zap_list);
+static DEFINE_SPINLOCK(samspaces_lkm_zap_lock);
+static DECLARE_WAIT_QUEUE_HEAD(samspaces_lkm_zap_wq);
 
 static struct pid_namespace *to_pid_ns(struct ns_common *ns)
 {
 	return (struct pid_namespace *)((char *)ns -
-		droid_lkm_layout_off(DROID_LKM_F_PID_NS_NS));
+		samspaces_lkm_layout_off(SAMSPACES_LKM_F_PID_NS_NS));
 }
 
-static struct kmem_cache *droid_lkm_create_pid_cachep(unsigned int level)
+static struct kmem_cache *samspaces_lkm_create_pid_cachep(unsigned int level)
 {
 	struct kmem_cache **pkc;
 	struct kmem_cache *kc;
@@ -126,13 +126,13 @@ static struct kmem_cache *droid_lkm_create_pid_cachep(unsigned int level)
 	if (!level || level > MAX_PID_NS_LEVEL)
 		return NULL;
 
-	pkc = &droid_lkm_pid_cache[level - 1];
+	pkc = &samspaces_lkm_pid_cache[level - 1];
 	kc = READ_ONCE(*pkc);
 	if (kc)
 		return kc;
 
-	snprintf(name, sizeof(name), "droid_lkm_pid_%u", level + 1);
-	mutex_lock(&droid_lkm_pid_caches_mutex);
+	snprintf(name, sizeof(name), "samspaces_lkm_pid_%u", level + 1);
+	mutex_lock(&samspaces_lkm_pid_caches_mutex);
 	if (!*pkc)
 		*pkc = kmem_cache_create(name,
 					 /* struct_size_t() is 6.6 and later */
@@ -140,26 +140,26 @@ static struct kmem_cache *droid_lkm_create_pid_cachep(unsigned int level)
 						 (level + 1) * sizeof(struct upid),
 					 __alignof__(struct pid),
 					 SLAB_HWCACHE_ALIGN | SLAB_ACCOUNT, NULL);
-	mutex_unlock(&droid_lkm_pid_caches_mutex);
+	mutex_unlock(&samspaces_lkm_pid_caches_mutex);
 
 	return READ_ONCE(*pkc);
 }
 
-static struct droid_lkm_pidns_entry *droid_lkm_pidns_entry_of(struct pid_namespace *ns)
+static struct samspaces_lkm_pidns_entry *samspaces_lkm_pidns_entry_of(struct pid_namespace *ns)
 {
-	struct droid_lkm_pidns_entry *e;
+	struct samspaces_lkm_pidns_entry *e;
 
 	if (!ns || ns == &init_pid_ns)
 		return NULL;
 
-	list_for_each_entry(e, &droid_lkm_pidns_list, node) {
+	list_for_each_entry(e, &samspaces_lkm_pidns_list, node) {
 		if (e->ns == ns)
 			return e;
 	}
 	return NULL;
 }
 
-bool droid_lkm_pidns_is_ours(struct pid_namespace *ns)
+bool samspaces_lkm_pidns_is_ours(struct pid_namespace *ns)
 {
 	unsigned long flags;
 	bool found;
@@ -167,15 +167,15 @@ bool droid_lkm_pidns_is_ours(struct pid_namespace *ns)
 	if (!ns || ns == &init_pid_ns)
 		return false;
 
-	spin_lock_irqsave(&droid_lkm_pidns_lock, flags);
-	found = droid_lkm_pidns_entry_of(ns) != NULL;
-	spin_unlock_irqrestore(&droid_lkm_pidns_lock, flags);
+	spin_lock_irqsave(&samspaces_lkm_pidns_lock, flags);
+	found = samspaces_lkm_pidns_entry_of(ns) != NULL;
+	spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
 	return found;
 }
 
-__nocfi noinline struct pid_namespace *droid_lkm_pidns_create(struct pid_namespace *parent)
+__nocfi noinline struct pid_namespace *samspaces_lkm_pidns_create(struct pid_namespace *parent)
 {
-	struct droid_lkm_pidns_entry *e;
+	struct samspaces_lkm_pidns_entry *e;
 	struct pid_namespace *ns;
 	unsigned int level;
 	int err;
@@ -183,52 +183,52 @@ __nocfi noinline struct pid_namespace *droid_lkm_pidns_create(struct pid_namespa
 	if (!parent)
 		parent = &init_pid_ns;
 
-#ifdef DROID_LKM_NATIVE_PID
-	if (droid_lkm_pid_use_native) {
-		ns = droid_native_create_pid_namespace(
-			droid_lkm_task_cred(current)->user_ns, parent);
+#ifdef SAMSPACES_LKM_NATIVE_PID
+	if (samspaces_lkm_pid_use_native) {
+		ns = samspaces_native_create_pid_namespace(
+			samspaces_lkm_task_cred(current)->user_ns, parent);
 		if (IS_ERR(ns))
 			return ns;
 		e = kzalloc(sizeof(*e), GFP_KERNEL);
 		if (!e) {
-			droid_native_put_pid_ns(ns);
+			samspaces_native_put_pid_ns(ns);
 			return ERR_PTR(-ENOMEM);
 		}
 		e->ns = ns;
 		INIT_LIST_HEAD(&e->node);
 		INIT_LIST_HEAD(&e->zap_node);
-		spin_lock_irq(&droid_lkm_pidns_lock);
-		list_add_tail(&e->node, &droid_lkm_pidns_list);
-		spin_unlock_irq(&droid_lkm_pidns_lock);
+		spin_lock_irq(&samspaces_lkm_pidns_lock);
+		list_add_tail(&e->node, &samspaces_lkm_pidns_list);
+		spin_unlock_irq(&samspaces_lkm_pidns_lock);
 		return ns;
 	}
 #endif
 
-	level = droid_lkm_pidns_level(parent) + 1;
+	level = samspaces_lkm_pidns_level(parent) + 1;
 	if (level > MAX_PID_NS_LEVEL)
 		return ERR_PTR(-ENOSPC);
 
-	ns = kmem_cache_zalloc(droid_lkm_pidns_cachep, GFP_KERNEL);
+	ns = kmem_cache_zalloc(samspaces_lkm_pidns_cachep, GFP_KERNEL);
 	if (!ns)
 		return ERR_PTR(-ENOMEM);
 
-	idr_init(droid_lkm_pidns_idr(ns));
+	idr_init(samspaces_lkm_pidns_idr(ns));
 
-	droid_lkm_pidns_set_pid_cachep(ns, droid_lkm_create_pid_cachep(level));
-	if (!droid_lkm_pidns_pid_cachep(ns)) {
+	samspaces_lkm_pidns_set_pid_cachep(ns, samspaces_lkm_create_pid_cachep(level));
+	if (!samspaces_lkm_pidns_pid_cachep(ns)) {
 		err = -ENOMEM;
 		goto out_idr;
 	}
 
-	err = droid_lkm_ks.proc_alloc_inum(&droid_lkm_pidns_ns(ns)->inum);
+	err = samspaces_lkm_ks.proc_alloc_inum(&samspaces_lkm_pidns_ns(ns)->inum);
 	if (err)
 		goto out_idr;
 
-	droid_lkm_ns_set_ops(droid_lkm_pidns_ns(ns), &droid_lkm_pidns_ops,
+	samspaces_lkm_ns_set_ops(samspaces_lkm_pidns_ns(ns), &samspaces_lkm_pidns_ops,
 			     CLONE_NEWPID);
-	refcount_set(droid_lkm_pidns_refcount(ns), 1);
-	droid_lkm_pidns_set_level(ns, level);
-	droid_lkm_pidns_set_parent(ns, parent);
+	refcount_set(samspaces_lkm_pidns_refcount(ns), 1);
+	samspaces_lkm_pidns_set_level(ns, level);
+	samspaces_lkm_pidns_set_parent(ns, parent);
 	/*
 	 * Ownership follows the creating task's user namespace, so ns_capable()
 	 * on this namespace is correct whether or not the userns module is
@@ -236,9 +236,9 @@ __nocfi noinline struct pid_namespace *droid_lkm_pidns_create(struct pid_namespa
 	 * kernel destroy path, and the userns module clears this field before it
 	 * releases a user namespace.
 	 */
-	droid_lkm_pidns_set_user_ns(ns, droid_lkm_task_cred(current)->user_ns);
-	droid_lkm_pidns_set_ucounts(ns, NULL);
-	droid_lkm_pidns_set_pid_allocated(ns, PIDNS_ADDING);
+	samspaces_lkm_pidns_set_user_ns(ns, samspaces_lkm_task_cred(current)->user_ns);
+	samspaces_lkm_pidns_set_ucounts(ns, NULL);
+	samspaces_lkm_pidns_set_pid_allocated(ns, PIDNS_ADDING);
 
 	e = kzalloc(sizeof(*e), GFP_KERNEL);
 	if (!e) {
@@ -249,133 +249,133 @@ __nocfi noinline struct pid_namespace *droid_lkm_pidns_create(struct pid_namespa
 	INIT_LIST_HEAD(&e->node);
 	INIT_LIST_HEAD(&e->zap_node);
 
-	spin_lock_irq(&droid_lkm_pidns_lock);
-	list_add_tail(&e->node, &droid_lkm_pidns_list);
-	spin_unlock_irq(&droid_lkm_pidns_lock);
+	spin_lock_irq(&samspaces_lkm_pidns_lock);
+	list_add_tail(&e->node, &samspaces_lkm_pidns_list);
+	spin_unlock_irq(&samspaces_lkm_pidns_lock);
 
-	droid_lkm_dbg("pidns %p created level=%u inum=%u\n", ns, level,
-		      droid_lkm_pidns_ns(ns)->inum);
+	samspaces_lkm_dbg("pidns %p created level=%u inum=%u\n", ns, level,
+		      samspaces_lkm_pidns_ns(ns)->inum);
 	return ns;
 
 out_inum:
-	droid_lkm_ks.proc_free_inum(droid_lkm_pidns_ns(ns)->inum);
+	samspaces_lkm_ks.proc_free_inum(samspaces_lkm_pidns_ns(ns)->inum);
 out_idr:
-	idr_destroy(droid_lkm_pidns_idr(ns));
-	kmem_cache_free(droid_lkm_pidns_cachep, ns);
+	idr_destroy(samspaces_lkm_pidns_idr(ns));
+	kmem_cache_free(samspaces_lkm_pidns_cachep, ns);
 	return ERR_PTR(err);
 }
 
-struct pid_namespace *droid_lkm_pidns_create_for_current(void)
+struct pid_namespace *samspaces_lkm_pidns_create_for_current(void)
 {
 	struct pid_namespace *parent = NULL;
 
-	if (droid_lkm_task_nsproxy(current))
-		parent = droid_lkm_nsproxy_pid_ns_for_children(
-				droid_lkm_task_nsproxy(current));
-	if (!droid_lkm_pidns_is_ours(parent))
+	if (samspaces_lkm_task_nsproxy(current))
+		parent = samspaces_lkm_nsproxy_pid_ns_for_children(
+				samspaces_lkm_task_nsproxy(current));
+	if (!samspaces_lkm_pidns_is_ours(parent))
 		parent = &init_pid_ns;
 
-	return droid_lkm_pidns_create(parent);
+	return samspaces_lkm_pidns_create(parent);
 }
 
-struct pid_namespace *droid_lkm_pidns_get(struct pid_namespace *ns)
+struct pid_namespace *samspaces_lkm_pidns_get(struct pid_namespace *ns)
 {
-#ifdef DROID_LKM_NATIVE_PID
-	if (droid_lkm_pid_use_native)
-		return droid_native_get_pid_ns(ns);
+#ifdef SAMSPACES_LKM_NATIVE_PID
+	if (samspaces_lkm_pid_use_native)
+		return samspaces_native_get_pid_ns(ns);
 #endif
 	if (ns && ns != &init_pid_ns)
-		refcount_inc(droid_lkm_pidns_refcount(ns));
+		refcount_inc(samspaces_lkm_pidns_refcount(ns));
 	return ns;
 }
 
-void droid_lkm_pidns_put(struct pid_namespace *ns)
+void samspaces_lkm_pidns_put(struct pid_namespace *ns)
 {
-#ifdef DROID_LKM_NATIVE_PID
-	struct droid_lkm_pidns_entry *e;
+#ifdef SAMSPACES_LKM_NATIVE_PID
+	struct samspaces_lkm_pidns_entry *e;
 	unsigned long flags;
 
-	if (droid_lkm_pid_use_native) {
+	if (samspaces_lkm_pid_use_native) {
 		if (!ns || ns == &init_pid_ns)
 			return;
-		if (refcount_read(droid_lkm_pidns_refcount(ns)) == 1) {
-			spin_lock_irqsave(&droid_lkm_pidns_lock, flags);
-			list_for_each_entry(e, &droid_lkm_pidns_list, node) {
+		if (refcount_read(samspaces_lkm_pidns_refcount(ns)) == 1) {
+			spin_lock_irqsave(&samspaces_lkm_pidns_lock, flags);
+			list_for_each_entry(e, &samspaces_lkm_pidns_list, node) {
 				if (e->ns == ns) {
 					list_del_init(&e->node);
 					kfree(e);
 					break;
 				}
 			}
-			spin_unlock_irqrestore(&droid_lkm_pidns_lock, flags);
+			spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
 		}
-		droid_native_put_pid_ns(ns);
+		samspaces_native_put_pid_ns(ns);
 		return;
 	}
 #endif
-	if (ns && ns != &init_pid_ns && !refcount_dec_not_one(droid_lkm_pidns_refcount(ns)))
-		droid_lkm_dbg("pidns %p refcount one not dropped\n", ns);
+	if (ns && ns != &init_pid_ns && !refcount_dec_not_one(samspaces_lkm_pidns_refcount(ns)))
+		samspaces_lkm_dbg("pidns %p refcount one not dropped\n", ns);
 }
 
-struct pid_namespace *droid_lkm_pidns_task_for_children(struct task_struct *task)
+struct pid_namespace *samspaces_lkm_pidns_task_for_children(struct task_struct *task)
 {
 	struct pid_namespace *ns = NULL;
 
 	task_lock(task);
-	if (droid_lkm_task_nsproxy(task))
-		ns = droid_lkm_nsproxy_pid_ns_for_children(
-				droid_lkm_task_nsproxy(task));
+	if (samspaces_lkm_task_nsproxy(task))
+		ns = samspaces_lkm_nsproxy_pid_ns_for_children(
+				samspaces_lkm_task_nsproxy(task));
 	task_unlock(task);
 
 	return ns;
 }
 
-bool droid_lkm_pidns_ready(void)
+bool samspaces_lkm_pidns_ready(void)
 {
-	return droid_lkm_reaper_task != NULL;
+	return samspaces_lkm_reaper_task != NULL;
 }
 
-bool droid_lkm_pidns_busy(void)
+bool samspaces_lkm_pidns_busy(void)
 {
-	struct droid_lkm_pidns_entry *e;
+	struct samspaces_lkm_pidns_entry *e;
 	unsigned long flags;
 	bool busy = false;
 
-	spin_lock_irqsave(&droid_lkm_pidns_lock, flags);
-	list_for_each_entry(e, &droid_lkm_pidns_list, node) {
-		if (!idr_is_empty(droid_lkm_pidns_idr(e->ns))) {
+	spin_lock_irqsave(&samspaces_lkm_pidns_lock, flags);
+	list_for_each_entry(e, &samspaces_lkm_pidns_list, node) {
+		if (!idr_is_empty(samspaces_lkm_pidns_idr(e->ns))) {
 			busy = true;
 			break;
 		}
 	}
-	spin_unlock_irqrestore(&droid_lkm_pidns_lock, flags);
+	spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
 
 	return busy;
 }
 
-bool droid_lkm_any_task_ns_refs(void)
+bool samspaces_lkm_any_task_ns_refs(void)
 {
 	struct task_struct *p, *t;
 	bool found = false;
 
-	if (!droid_lkm_layout_trusted())
+	if (!samspaces_lkm_layout_trusted())
 		return false;
 
 	rcu_read_lock();
-	droid_lkm_for_each_process_thread(p, t) {
+	samspaces_lkm_for_each_process_thread(p, t) {
 		struct pid_namespace *pns = NULL;
 		struct ipc_namespace *ins = NULL;
 
 		task_lock(t);
-		if (droid_lkm_task_nsproxy(t)) {
-			pns = droid_lkm_nsproxy_pid_ns_for_children(
-					droid_lkm_task_nsproxy(t));
-			ins = droid_lkm_nsproxy_ipc_ns(droid_lkm_task_nsproxy(t));
+		if (samspaces_lkm_task_nsproxy(t)) {
+			pns = samspaces_lkm_nsproxy_pid_ns_for_children(
+					samspaces_lkm_task_nsproxy(t));
+			ins = samspaces_lkm_nsproxy_ipc_ns(samspaces_lkm_task_nsproxy(t));
 		}
 		task_unlock(t);
 
-		if (droid_lkm_pidns_is_ours(pns) ||
-		    (droid_lkm_ipcns_is_ours(ins) && !droid_lkm_ipcns_is_host(ins))) {
+		if (samspaces_lkm_pidns_is_ours(pns) ||
+		    (samspaces_lkm_ipcns_is_ours(ins) && !samspaces_lkm_ipcns_is_host(ins))) {
 			found = true;
 			goto out;
 		}
@@ -386,145 +386,145 @@ out:
 	return found;
 }
 
-void droid_lkm_reset_task_ns_refs(void)
+void samspaces_lkm_reset_task_ns_refs(void)
 {
 	struct task_struct *p, *t;
 
-	if (!droid_lkm_layout_trusted())
+	if (!samspaces_lkm_layout_trusted())
 		return;
 
 	rcu_read_lock();
-	droid_lkm_for_each_process_thread(p, t) {
+	samspaces_lkm_for_each_process_thread(p, t) {
 		struct pid_namespace *pns = NULL;
 		struct ipc_namespace *ins = NULL;
 
 		task_lock(t);
-		if (droid_lkm_task_nsproxy(t)) {
-			pns = droid_lkm_nsproxy_pid_ns_for_children(
-					droid_lkm_task_nsproxy(t));
-			ins = droid_lkm_nsproxy_ipc_ns(droid_lkm_task_nsproxy(t));
+		if (samspaces_lkm_task_nsproxy(t)) {
+			pns = samspaces_lkm_nsproxy_pid_ns_for_children(
+					samspaces_lkm_task_nsproxy(t));
+			ins = samspaces_lkm_nsproxy_ipc_ns(samspaces_lkm_task_nsproxy(t));
 		}
 		task_unlock(t);
 
-		if (!droid_lkm_pidns_is_ours(pns) && !droid_lkm_ipcns_is_ours(ins))
+		if (!samspaces_lkm_pidns_is_ours(pns) && !samspaces_lkm_ipcns_is_ours(ins))
 			continue;
 
 		task_lock(t);
-		if (droid_lkm_task_nsproxy(t)) {
-			struct nsproxy *nsp = droid_lkm_task_nsproxy(t);
+		if (samspaces_lkm_task_nsproxy(t)) {
+			struct nsproxy *nsp = samspaces_lkm_task_nsproxy(t);
 
-			if (droid_lkm_pidns_is_ours(
-				    droid_lkm_nsproxy_pid_ns_for_children(nsp))) {
-				droid_lkm_pidns_put(
-					droid_lkm_nsproxy_pid_ns_for_children(nsp));
-				droid_lkm_nsproxy_set_pid_ns_for_children(
+			if (samspaces_lkm_pidns_is_ours(
+				    samspaces_lkm_nsproxy_pid_ns_for_children(nsp))) {
+				samspaces_lkm_pidns_put(
+					samspaces_lkm_nsproxy_pid_ns_for_children(nsp));
+				samspaces_lkm_nsproxy_set_pid_ns_for_children(
 					nsp, &init_pid_ns);
 			}
-			if (!droid_lkm_ipcns_is_kernel_owned() &&
-			    droid_lkm_ipcns_is_ours(droid_lkm_nsproxy_ipc_ns(nsp)))
-				droid_lkm_nsproxy_set_ipc_ns(nsp, NULL);
+			if (!samspaces_lkm_ipcns_is_kernel_owned() &&
+			    samspaces_lkm_ipcns_is_ours(samspaces_lkm_nsproxy_ipc_ns(nsp)))
+				samspaces_lkm_nsproxy_set_ipc_ns(nsp, NULL);
 		}
 		task_unlock(t);
 	}
 	rcu_read_unlock();
 }
 
-static bool droid_lkm_keepalive_held;
+static bool samspaces_lkm_keepalive_held;
 
-void droid_lkm_keepalive_pin(void)
+void samspaces_lkm_keepalive_pin(void)
 {
-	if (droid_lkm_keepalive_held)
+	if (samspaces_lkm_keepalive_held)
 		return;
 
 	if (try_module_get(THIS_MODULE)) {
-		droid_lkm_keepalive_held = true;
-		droid_lkm_dbg("keepalive: pinned, rmmod will -EBUSY\n");
+		samspaces_lkm_keepalive_held = true;
+		samspaces_lkm_dbg("keepalive: pinned, rmmod will -EBUSY\n");
 	}
 }
 
-void droid_lkm_keepalive_sync(void)
+void samspaces_lkm_keepalive_sync(void)
 {
-	bool busy = droid_lkm_pidns_busy() || droid_lkm_ipcns_busy();
+	bool busy = samspaces_lkm_pidns_busy() || samspaces_lkm_ipcns_busy();
 
 	if (busy) {
-		droid_lkm_keepalive_pin();
+		samspaces_lkm_keepalive_pin();
 		return;
 	}
 
-	if (droid_lkm_keepalive_held) {
-		droid_lkm_keepalive_held = false;
-		droid_lkm_dbg("keepalive: released\n");
+	if (samspaces_lkm_keepalive_held) {
+		samspaces_lkm_keepalive_held = false;
+		samspaces_lkm_dbg("keepalive: released\n");
 		module_put(THIS_MODULE);
 	}
 }
 
-void droid_lkm_keepalive_release(void)
+void samspaces_lkm_keepalive_release(void)
 {
-	if (droid_lkm_keepalive_held) {
-		droid_lkm_keepalive_held = false;
+	if (samspaces_lkm_keepalive_held) {
+		samspaces_lkm_keepalive_held = false;
 		module_put(THIS_MODULE);
 	}
 }
 
-static struct ns_common *droid_lkm_pidns_get_active(struct task_struct *task)
+static struct ns_common *samspaces_lkm_pidns_get_active(struct task_struct *task)
 {
 	struct pid_namespace *ns;
 
 	rcu_read_lock();
-	ns = droid_lkm_pidns_get(task_active_pid_ns(task));
+	ns = samspaces_lkm_pidns_get(task_active_pid_ns(task));
 	rcu_read_unlock();
 
-	return ns ? droid_lkm_pidns_ns(ns) : NULL;
+	return ns ? samspaces_lkm_pidns_ns(ns) : NULL;
 }
 
-static struct ns_common *droid_lkm_pidns_get_for_children(struct task_struct *task)
+static struct ns_common *samspaces_lkm_pidns_get_for_children(struct task_struct *task)
 {
 	struct pid_namespace *ns = NULL;
 
 	task_lock(task);
-	if (droid_lkm_task_nsproxy(task))
-		ns = droid_lkm_pidns_get(droid_lkm_nsproxy_pid_ns_for_children(
-					 droid_lkm_task_nsproxy(task)));
+	if (samspaces_lkm_task_nsproxy(task))
+		ns = samspaces_lkm_pidns_get(samspaces_lkm_nsproxy_pid_ns_for_children(
+					 samspaces_lkm_task_nsproxy(task)));
 	task_unlock(task);
 
 	/*
 	 * upstream refuses to hand out a namespace whose reaper is gone
 	 * (pidns_for_children_get), so a dead namespace reads as ENOENT
 	 */
-	if (ns && !droid_lkm_pidns_child_reaper(ns)) {
-		droid_lkm_pidns_put(ns);
+	if (ns && !samspaces_lkm_pidns_child_reaper(ns)) {
+		samspaces_lkm_pidns_put(ns);
 		ns = NULL;
 	}
 
-	return ns ? droid_lkm_pidns_ns(ns) : NULL;
+	return ns ? samspaces_lkm_pidns_ns(ns) : NULL;
 }
 
-static void droid_lkm_pidns_put_common(struct ns_common *ns)
+static void samspaces_lkm_pidns_put_common(struct ns_common *ns)
 {
-	droid_lkm_pidns_put(to_pid_ns(ns));
+	samspaces_lkm_pidns_put(to_pid_ns(ns));
 }
 
-static int droid_lkm_pidns_install(struct nsset *nsset, struct ns_common *ns)
+static int samspaces_lkm_pidns_install(struct nsset *nsset, struct ns_common *ns)
 {
 	struct nsproxy *nsproxy = nsset->nsproxy;
 	struct pid_namespace *active = task_active_pid_ns(current);
 	struct pid_namespace *ancestor, *new = to_pid_ns(ns);
 
-	droid_lkm_dbg("setns(pid): %s[%d] active=%p -> ns=%p level=%u\n",
-	       droid_lkm_task_comm(current), droid_lkm_task_pid(current),
-	       active, new, droid_lkm_pidns_level(new));
+	samspaces_lkm_dbg("setns(pid): %s[%d] active=%p -> ns=%p level=%u\n",
+	       samspaces_lkm_task_comm(current), samspaces_lkm_task_pid(current),
+	       active, new, samspaces_lkm_pidns_level(new));
 
-	if (!ns_capable(droid_lkm_pidns_user_ns(new), CAP_SYS_ADMIN) ||
+	if (!ns_capable(samspaces_lkm_pidns_user_ns(new), CAP_SYS_ADMIN) ||
 	    !ns_capable(nsset->cred->user_ns, CAP_SYS_ADMIN))
 		return -EPERM;
 
-	if (droid_lkm_pidns_level(new) < droid_lkm_pidns_level(active))
+	if (samspaces_lkm_pidns_level(new) < samspaces_lkm_pidns_level(active))
 		return -EINVAL;
 
 	ancestor = new;
-	while (droid_lkm_pidns_level(ancestor) >
-	       droid_lkm_pidns_level(active))
-		ancestor = droid_lkm_pidns_parent(ancestor);
+	while (samspaces_lkm_pidns_level(ancestor) >
+	       samspaces_lkm_pidns_level(active))
+		ancestor = samspaces_lkm_pidns_parent(ancestor);
 	if (ancestor != active)
 		return -EINVAL;
 
@@ -533,87 +533,87 @@ static int droid_lkm_pidns_install(struct nsset *nsset, struct ns_common *ns)
 	 * CONFIG_PID_NS=n kernel, so a ref taken here would never be returned:
 	 * every setns would add one and the ns could only be neutralized at
 	 * unload. the real reference is the one the nsfs inode holds through
-	 * droid_lkm_pidns_get_active()/put_common(), and live use is tracked
-	 * through the ns idr plus droid_lkm_any_task_ns_refs().
+	 * samspaces_lkm_pidns_get_active()/put_common(), and live use is tracked
+	 * through the ns idr plus samspaces_lkm_any_task_ns_refs().
 	 */
-	droid_lkm_nsproxy_set_pid_ns_for_children(nsproxy, new);
+	samspaces_lkm_nsproxy_set_pid_ns_for_children(nsproxy, new);
 	return 0;
 }
 
-static struct ns_common *droid_lkm_pidns_get_parent(struct ns_common *ns)
+static struct ns_common *samspaces_lkm_pidns_get_parent(struct ns_common *ns)
 {
 	struct pid_namespace *active = task_active_pid_ns(current);
 	struct pid_namespace *pid_ns, *p;
 
-	pid_ns = p = droid_lkm_pidns_parent(to_pid_ns(ns));
+	pid_ns = p = samspaces_lkm_pidns_parent(to_pid_ns(ns));
 	for (;;) {
 		if (!p)
 			return ERR_PTR(-EPERM);
 		if (p == active)
 			break;
-		p = droid_lkm_pidns_parent(p);
+		p = samspaces_lkm_pidns_parent(p);
 	}
 
-	pid_ns = droid_lkm_pidns_get(pid_ns);
-	return pid_ns ? droid_lkm_pidns_ns(pid_ns) : ERR_PTR(-ENOMEM);
+	pid_ns = samspaces_lkm_pidns_get(pid_ns);
+	return pid_ns ? samspaces_lkm_pidns_ns(pid_ns) : ERR_PTR(-ENOMEM);
 }
 
-static struct user_namespace *droid_lkm_pidns_owner(struct ns_common *ns)
+static struct user_namespace *samspaces_lkm_pidns_owner(struct ns_common *ns)
 {
-	return droid_lkm_pidns_user_ns(to_pid_ns(ns));
+	return samspaces_lkm_pidns_user_ns(to_pid_ns(ns));
 }
 
-const struct proc_ns_operations droid_lkm_pidns_ops = {
+const struct proc_ns_operations samspaces_lkm_pidns_ops = {
 	.name = "pid",
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
 	.type = CLONE_NEWPID,
 #endif
-	.get = droid_lkm_pidns_get_active,
-	.put = droid_lkm_pidns_put_common,
-	.install = droid_lkm_pidns_install,
-	.owner = droid_lkm_pidns_owner,
-	.get_parent = droid_lkm_pidns_get_parent,
+	.get = samspaces_lkm_pidns_get_active,
+	.put = samspaces_lkm_pidns_put_common,
+	.install = samspaces_lkm_pidns_install,
+	.owner = samspaces_lkm_pidns_owner,
+	.get_parent = samspaces_lkm_pidns_get_parent,
 };
 
-const struct proc_ns_operations droid_lkm_pidns_for_children_ops = {
+const struct proc_ns_operations samspaces_lkm_pidns_for_children_ops = {
 	.name = "pid_for_children",
 	.real_ns_name = "pid",
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
 	.type = CLONE_NEWPID,
 #endif
-	.get = droid_lkm_pidns_get_for_children,
-	.put = droid_lkm_pidns_put_common,
-	.install = droid_lkm_pidns_install,
-	.owner = droid_lkm_pidns_owner,
-	.get_parent = droid_lkm_pidns_get_parent,
+	.get = samspaces_lkm_pidns_get_for_children,
+	.put = samspaces_lkm_pidns_put_common,
+	.install = samspaces_lkm_pidns_install,
+	.owner = samspaces_lkm_pidns_owner,
+	.get_parent = samspaces_lkm_pidns_get_parent,
 };
 
-int droid_lkm_pidns_reboot(struct pid_namespace *ns, int cmd)
+int samspaces_lkm_pidns_reboot(struct pid_namespace *ns, int cmd)
 {
 	switch (cmd) {
 	case LINUX_REBOOT_CMD_RESTART2:
 	case LINUX_REBOOT_CMD_RESTART:
-		droid_lkm_pidns_set_reboot(ns, SIGHUP);
+		samspaces_lkm_pidns_set_reboot(ns, SIGHUP);
 		break;
 	case LINUX_REBOOT_CMD_POWER_OFF:
 	case LINUX_REBOOT_CMD_HALT:
-		droid_lkm_pidns_set_reboot(ns, SIGINT);
+		samspaces_lkm_pidns_set_reboot(ns, SIGINT);
 		break;
 	default:
 		return -EINVAL;
 	}
 
-	if (droid_lkm_pidns_child_reaper(ns)) {
-		struct task_struct *reaper = droid_lkm_pidns_child_reaper(ns);
+	if (samspaces_lkm_pidns_child_reaper(ns)) {
+		struct task_struct *reaper = samspaces_lkm_pidns_child_reaper(ns);
 
 		send_sig(SIGKILL, reaper, 1);
-		droid_lkm_info("pidns %p reboot=%d, reaper %d killed\n", ns,
-			droid_lkm_pidns_reboot_value(ns), droid_lkm_task_pid(reaper));
+		samspaces_lkm_info("pidns %p reboot=%d, reaper %d killed\n", ns,
+			samspaces_lkm_pidns_reboot_value(ns), samspaces_lkm_task_pid(reaper));
 	}
 	return 0;
 }
 
-static __nocfi noinline void droid_lkm_pidns_do_zap(struct pid_namespace *ns)
+static __nocfi noinline void samspaces_lkm_pidns_do_zap(struct pid_namespace *ns)
 {
 	struct pid *pid;
 	struct task_struct *task;
@@ -621,10 +621,10 @@ static __nocfi noinline void droid_lkm_pidns_do_zap(struct pid_namespace *ns)
 	int rounds;
 	long rc;
 
-	droid_lkm_dbg("zap begin ns=%p allocated=%u\n", ns,
-		      droid_lkm_pidns_pid_allocated(ns));
+	samspaces_lkm_dbg("zap begin ns=%p allocated=%u\n", ns,
+		      samspaces_lkm_pidns_pid_allocated(ns));
 
-	droid_lkm_ks.disable_pid_allocation(ns);
+	samspaces_lkm_ks.disable_pid_allocation(ns);
 
 	rcu_read_lock();
 	/*
@@ -632,38 +632,38 @@ static __nocfi noinline void droid_lkm_pidns_do_zap(struct pid_namespace *ns)
 	 * rcu protected but loses the task list serialization, which is what the
 	 * zapper can afford: it only sends SIGKILL to what it finds
 	 */
-	if (droid_lkm_ks_tasklist_lock)
-		read_lock(droid_lkm_ks_tasklist_lock);
-	idr_for_each_entry_continue(droid_lkm_pidns_idr(ns), pid, nr) {
+	if (samspaces_lkm_ks_tasklist_lock)
+		read_lock(samspaces_lkm_ks_tasklist_lock);
+	idr_for_each_entry_continue(samspaces_lkm_pidns_idr(ns), pid, nr) {
 		task = pid_task(pid, PIDTYPE_PID);
 		if (task && !__fatal_signal_pending(task))
-			droid_lkm_ks.group_send_sig_info(SIGKILL, SEND_SIG_PRIV, task,
+			samspaces_lkm_ks.group_send_sig_info(SIGKILL, SEND_SIG_PRIV, task,
 						  PIDTYPE_MAX);
 	}
-	if (droid_lkm_ks_tasklist_lock)
-		read_unlock(droid_lkm_ks_tasklist_lock);
+	if (samspaces_lkm_ks_tasklist_lock)
+		read_unlock(samspaces_lkm_ks_tasklist_lock);
 	rcu_read_unlock();
 
 	do {
-		rc = droid_lkm_ks.kernel_wait4(-1, NULL, __WALL, NULL);
+		rc = samspaces_lkm_ks.kernel_wait4(-1, NULL, __WALL, NULL);
 	} while (rc != -ECHILD);
 
 	for (rounds = 0; rounds < 500; rounds++) {
-		if (droid_lkm_pidns_pid_allocated(ns) == 0)
+		if (samspaces_lkm_pidns_pid_allocated(ns) == 0)
 			break;
 		msleep(10);
 	}
 
-	droid_lkm_dbg("zap done ns=%p allocated=%u after %d rounds\n", ns,
-		droid_lkm_pidns_pid_allocated(ns), rounds);
+	samspaces_lkm_dbg("zap done ns=%p allocated=%u after %d rounds\n", ns,
+		samspaces_lkm_pidns_pid_allocated(ns), rounds);
 }
 
-static int droid_lkm_zap_fn(void *unused)
+static int samspaces_lkm_zap_fn(void *unused)
 {
-	struct droid_lkm_pidns_entry *e;
+	struct samspaces_lkm_pidns_entry *e;
 
 	{
-		struct sighand_struct *sighand = droid_lkm_task_sighand(current);
+		struct sighand_struct *sighand = samspaces_lkm_task_sighand(current);
 
 		spin_lock_irq(&sighand->siglock);
 		sighand->action[SIGCHLD - 1].sa.sa_handler = SIG_IGN;
@@ -671,205 +671,205 @@ static int droid_lkm_zap_fn(void *unused)
 	}
 
 	while (!kthread_should_stop()) {
-		wait_event_interruptible_timeout(droid_lkm_zap_wq,
-						 !list_empty(&droid_lkm_zap_list) ||
-						 droid_lkm_task_ipc_deferred_pending() ||
+		wait_event_interruptible_timeout(samspaces_lkm_zap_wq,
+						 !list_empty(&samspaces_lkm_zap_list) ||
+						 samspaces_lkm_task_ipc_deferred_pending() ||
 						 kthread_should_stop(),
 						 HZ / 4);
 
 		for (;;) {
 			unsigned long flags;
 
-			spin_lock_irqsave(&droid_lkm_zap_lock, flags);
-			if (list_empty(&droid_lkm_zap_list)) {
-				spin_unlock_irqrestore(&droid_lkm_zap_lock, flags);
+			spin_lock_irqsave(&samspaces_lkm_zap_lock, flags);
+			if (list_empty(&samspaces_lkm_zap_list)) {
+				spin_unlock_irqrestore(&samspaces_lkm_zap_lock, flags);
 				break;
 			}
-			e = list_first_entry(&droid_lkm_zap_list,
-					     struct droid_lkm_pidns_entry, zap_node);
+			e = list_first_entry(&samspaces_lkm_zap_list,
+					     struct samspaces_lkm_pidns_entry, zap_node);
 			list_del_init(&e->zap_node);
-			spin_unlock_irqrestore(&droid_lkm_zap_lock, flags);
+			spin_unlock_irqrestore(&samspaces_lkm_zap_lock, flags);
 
-			droid_lkm_pidns_do_zap(e->ns);
+			samspaces_lkm_pidns_do_zap(e->ns);
 		}
 
-		droid_lkm_task_ipc_deferred_run();
+		samspaces_lkm_task_ipc_deferred_run();
 
-		droid_lkm_keepalive_sync();
+		samspaces_lkm_keepalive_sync();
 	}
 
 	return 0;
 }
 
-void droid_lkm_reaper_wake(void)
+void samspaces_lkm_reaper_wake(void)
 {
-	wake_up_interruptible(&droid_lkm_zap_wq);
+	wake_up_interruptible(&samspaces_lkm_zap_wq);
 }
 
-void droid_lkm_pidns_queue_zap(struct pid_namespace *ns)
+void samspaces_lkm_pidns_queue_zap(struct pid_namespace *ns)
 {
-	struct droid_lkm_pidns_entry *e;
+	struct samspaces_lkm_pidns_entry *e;
 	unsigned long flags;
 
-	spin_lock_irqsave(&droid_lkm_pidns_lock, flags);
-	e = droid_lkm_pidns_entry_of(ns);
-	spin_unlock_irqrestore(&droid_lkm_pidns_lock, flags);
+	spin_lock_irqsave(&samspaces_lkm_pidns_lock, flags);
+	e = samspaces_lkm_pidns_entry_of(ns);
+	spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
 	if (!e)
 		return;
 
-	spin_lock_irqsave(&droid_lkm_zap_lock, flags);
+	spin_lock_irqsave(&samspaces_lkm_zap_lock, flags);
 	if (!e->zap_queued) {
 		e->zap_queued = true;
-		list_add_tail(&e->zap_node, &droid_lkm_zap_list);
+		list_add_tail(&e->zap_node, &samspaces_lkm_zap_list);
 	}
-	spin_unlock_irqrestore(&droid_lkm_zap_lock, flags);
+	spin_unlock_irqrestore(&samspaces_lkm_zap_lock, flags);
 
-	wake_up_interruptible(&droid_lkm_zap_wq);
+	wake_up_interruptible(&samspaces_lkm_zap_wq);
 }
 
 /*
  * pre 6.1 CFI rejects the indirect call to disable_pid_allocation, keep the
  * site unchecked
  */
-__nocfi noinline void droid_lkm_pidns_exit_cleanup(struct task_struct *task)
+__nocfi noinline void samspaces_lkm_pidns_exit_cleanup(struct task_struct *task)
 {
 	struct pid_namespace *ns = task_active_pid_ns(task);
 
-	if (droid_lkm_task_ipc_exit_defer(task))
-		droid_lkm_reaper_wake();
+	if (samspaces_lkm_task_ipc_exit_defer(task))
+		samspaces_lkm_reaper_wake();
 
-	if (!droid_lkm_pidns_is_ours(ns))
+	if (!samspaces_lkm_pidns_is_ours(ns))
 		return;
 
-	droid_lkm_dbg("exit_ns: %s[%d] ns=%p reaper=%d\n",
-	       droid_lkm_task_comm(task), droid_lkm_task_pid(task), ns,
-	       droid_lkm_pidns_child_reaper(ns) == task);
+	samspaces_lkm_dbg("exit_ns: %s[%d] ns=%p reaper=%d\n",
+	       samspaces_lkm_task_comm(task), samspaces_lkm_task_pid(task), ns,
+	       samspaces_lkm_pidns_child_reaper(ns) == task);
 
-	if (droid_lkm_pidns_child_reaper(ns) != task)
+	if (samspaces_lkm_pidns_child_reaper(ns) != task)
 		return;
 
-	droid_lkm_ks.disable_pid_allocation(ns);
+	samspaces_lkm_ks.disable_pid_allocation(ns);
 
-	if (droid_lkm_reaper_task)
-		droid_lkm_pidns_set_child_reaper(ns, droid_lkm_reaper_task);
+	if (samspaces_lkm_reaper_task)
+		samspaces_lkm_pidns_set_child_reaper(ns, samspaces_lkm_reaper_task);
 
-	if (droid_lkm_pidns_reboot_value(ns))
-		droid_lkm_task_signal(task)->group_exit_code =
-			droid_lkm_pidns_reboot_value(ns);
+	if (samspaces_lkm_pidns_reboot_value(ns))
+		samspaces_lkm_task_signal(task)->group_exit_code =
+			samspaces_lkm_pidns_reboot_value(ns);
 
-	droid_lkm_pidns_queue_zap(ns);
+	samspaces_lkm_pidns_queue_zap(ns);
 }
 
-#ifdef DROID_LKM_NATIVE_PID
-static int droid_lkm_pidns_init_native(void)
+#ifdef SAMSPACES_LKM_NATIVE_PID
+static int samspaces_lkm_pidns_init_native(void)
 {
 	int ret;
 
-	ret = droid_native_pidns_init();
+	ret = samspaces_native_pidns_init();
 	if (ret)
 		return ret;
-	droid_lkm_pidns_neutral_ops = droid_lkm_ns_ops_alias("pid", CLONE_NEWPID);
-	if (!droid_lkm_pidns_neutral_ops) {
-		droid_native_pidns_exit();
+	samspaces_lkm_pidns_neutral_ops = samspaces_lkm_ns_ops_alias("pid", CLONE_NEWPID);
+	if (!samspaces_lkm_pidns_neutral_ops) {
+		samspaces_native_pidns_exit();
 		return -ENOMEM;
 	}
-	droid_lkm_pidns_retire_reaper = (struct task_struct *)droid_lkm_sym("init_task");
-	droid_lkm_reaper_task = kthread_run(droid_lkm_zap_fn, NULL, "ds-zap");
-	if (IS_ERR(droid_lkm_reaper_task)) {
-		ret = PTR_ERR(droid_lkm_reaper_task);
-		droid_lkm_reaper_task = NULL;
-		droid_native_pidns_exit();
+	samspaces_lkm_pidns_retire_reaper = (struct task_struct *)samspaces_lkm_sym("init_task");
+	samspaces_lkm_reaper_task = kthread_run(samspaces_lkm_zap_fn, NULL, "ds-zap");
+	if (IS_ERR(samspaces_lkm_reaper_task)) {
+		ret = PTR_ERR(samspaces_lkm_reaper_task);
+		samspaces_lkm_reaper_task = NULL;
+		samspaces_native_pidns_exit();
 		return ret;
 	}
-	if (droid_lkm_nsproxy_enable) {
-		ret = droid_native_nsproxy_init();
+	if (samspaces_lkm_nsproxy_enable) {
+		ret = samspaces_native_nsproxy_init();
 		if (ret) {
-			kthread_stop(droid_lkm_reaper_task);
-			droid_lkm_reaper_task = NULL;
-			droid_native_pidns_exit();
+			kthread_stop(samspaces_lkm_reaper_task);
+			samspaces_lkm_reaper_task = NULL;
+			samspaces_native_pidns_exit();
 			return ret;
 		}
 	}
-	droid_lkm_info("pidns native ready (reaper=%d)\n",
-		droid_lkm_task_pid(droid_lkm_reaper_task));
+	samspaces_lkm_info("pidns native ready (reaper=%d)\n",
+		samspaces_lkm_task_pid(samspaces_lkm_reaper_task));
 	return 0;
 }
 #endif
 
-static int droid_lkm_pidns_init_main(void)
+static int samspaces_lkm_pidns_init_main(void)
 {
-	droid_lkm_pidns_cachep = kmem_cache_create("droid_lkm_pid_namespace",
-					    droid_lkm_pidns_size(),
+	samspaces_lkm_pidns_cachep = kmem_cache_create("samspaces_lkm_pid_namespace",
+					    samspaces_lkm_pidns_size(),
 					    __alignof__(struct pid_namespace),
 					    SLAB_HWCACHE_ALIGN | SLAB_ACCOUNT, NULL);
-	if (!droid_lkm_pidns_cachep) {
-		droid_lkm_err("cannot create droid_lkm_pid_namespace cache\n");
+	if (!samspaces_lkm_pidns_cachep) {
+		samspaces_lkm_err("cannot create samspaces_lkm_pid_namespace cache\n");
 		return -ENOMEM;
 	}
 
-	droid_lkm_pidns_neutral_ops = droid_lkm_ns_ops_alias("pid", CLONE_NEWPID);
-	if (!droid_lkm_pidns_neutral_ops) {
-		droid_lkm_err("cannot build neutral pid ns ops\n");
-		kmem_cache_destroy(droid_lkm_pidns_cachep);
-		droid_lkm_pidns_cachep = NULL;
+	samspaces_lkm_pidns_neutral_ops = samspaces_lkm_ns_ops_alias("pid", CLONE_NEWPID);
+	if (!samspaces_lkm_pidns_neutral_ops) {
+		samspaces_lkm_err("cannot build neutral pid ns ops\n");
+		kmem_cache_destroy(samspaces_lkm_pidns_cachep);
+		samspaces_lkm_pidns_cachep = NULL;
 		return -ENOMEM;
 	}
 
-	droid_lkm_pidns_retire_reaper = (struct task_struct *)droid_lkm_sym("init_task");
-	if (!droid_lkm_pidns_retire_reaper)
-		droid_lkm_warn("init_task not found, leaked pidns keep a null reaper\n");
+	samspaces_lkm_pidns_retire_reaper = (struct task_struct *)samspaces_lkm_sym("init_task");
+	if (!samspaces_lkm_pidns_retire_reaper)
+		samspaces_lkm_warn("init_task not found, leaked pidns keep a null reaper\n");
 
-	droid_lkm_reaper_task = kthread_run(droid_lkm_zap_fn, NULL, "ds-zap");
-	if (IS_ERR(droid_lkm_reaper_task)) {
-		int ret = PTR_ERR(droid_lkm_reaper_task);
+	samspaces_lkm_reaper_task = kthread_run(samspaces_lkm_zap_fn, NULL, "ds-zap");
+	if (IS_ERR(samspaces_lkm_reaper_task)) {
+		int ret = PTR_ERR(samspaces_lkm_reaper_task);
 
-		droid_lkm_reaper_task = NULL;
-		kmem_cache_destroy(droid_lkm_pidns_cachep);
-		droid_lkm_pidns_cachep = NULL;
-		droid_lkm_err("cannot start ds-zap thread: %d\n", ret);
+		samspaces_lkm_reaper_task = NULL;
+		kmem_cache_destroy(samspaces_lkm_pidns_cachep);
+		samspaces_lkm_pidns_cachep = NULL;
+		samspaces_lkm_err("cannot start ds-zap thread: %d\n", ret);
 		return ret;
 	}
 
-	droid_lkm_info("pidns ready (reaper=%d)\n",
-			 droid_lkm_task_pid(droid_lkm_reaper_task));
+	samspaces_lkm_info("pidns ready (reaper=%d)\n",
+			 samspaces_lkm_task_pid(samspaces_lkm_reaper_task));
 	return 0;
 }
 
-int droid_lkm_pidns_init(void)
+int samspaces_lkm_pidns_init(void)
 {
-	if (!strcmp(droid_lkm_pid_impl, "native"))
-		droid_lkm_pid_use_native = true;
-	else if (!strcmp(droid_lkm_pid_impl, "main"))
-		droid_lkm_pid_use_native = false;
+	if (!strcmp(samspaces_lkm_pid_impl, "native"))
+		samspaces_lkm_pid_use_native = true;
+	else if (!strcmp(samspaces_lkm_pid_impl, "main"))
+		samspaces_lkm_pid_use_native = false;
 	else {
-		droid_lkm_err("pid_impl must be main or native\n");
+		samspaces_lkm_err("pid_impl must be main or native\n");
 		return -EINVAL;
 	}
 
-	if (droid_lkm_nsproxy_enable && !droid_lkm_pid_use_native) {
-		droid_lkm_err("nsproxy=1 requires pid_impl=native\n");
+	if (samspaces_lkm_nsproxy_enable && !samspaces_lkm_pid_use_native) {
+		samspaces_lkm_err("nsproxy=1 requires pid_impl=native\n");
 		return -EOPNOTSUPP;
 	}
 
-#ifndef DROID_LKM_NATIVE_PID
-	if (droid_lkm_pid_use_native) {
-		droid_lkm_err("pid_impl=native is not built\n");
+#ifndef SAMSPACES_LKM_NATIVE_PID
+	if (samspaces_lkm_pid_use_native) {
+		samspaces_lkm_err("pid_impl=native is not built\n");
 		return -EOPNOTSUPP;
 	}
 #else
-#ifndef DROID_LKM_PID_BOTH
-	if (!droid_lkm_pid_use_native) {
-		droid_lkm_err("pid_impl=main is not built\n");
+#ifndef SAMSPACES_LKM_PID_BOTH
+	if (!samspaces_lkm_pid_use_native) {
+		samspaces_lkm_err("pid_impl=main is not built\n");
 		return -EOPNOTSUPP;
 	}
 #endif
 #endif
 
-#ifdef DROID_LKM_NATIVE_PID
-	if (droid_lkm_pid_use_native)
-		return droid_lkm_pidns_init_native();
+#ifdef SAMSPACES_LKM_NATIVE_PID
+	if (samspaces_lkm_pid_use_native)
+		return samspaces_lkm_pidns_init_native();
 #endif
-	return droid_lkm_pidns_init_main();
+	return samspaces_lkm_pidns_init_main();
 }
 
 /*
@@ -877,119 +877,119 @@ int droid_lkm_pidns_init(void)
  * freeing pids after that, so every fake namespace gets a reaper that outlives
  * the module first
  */
-static void droid_lkm_pidns_retire_reapers(void)
+static void samspaces_lkm_pidns_retire_reapers(void)
 {
-	struct droid_lkm_pidns_entry *e;
+	struct samspaces_lkm_pidns_entry *e;
 	unsigned long flags;
 
-	if (!droid_lkm_pidns_retire_reaper)
+	if (!samspaces_lkm_pidns_retire_reaper)
 		return;
 
-	spin_lock_irqsave(&droid_lkm_pidns_lock, flags);
-	list_for_each_entry(e, &droid_lkm_pidns_list, node)
-		droid_lkm_pidns_set_child_reaper(e->ns,
-						droid_lkm_pidns_retire_reaper);
-	spin_unlock_irqrestore(&droid_lkm_pidns_lock, flags);
+	spin_lock_irqsave(&samspaces_lkm_pidns_lock, flags);
+	list_for_each_entry(e, &samspaces_lkm_pidns_list, node)
+		samspaces_lkm_pidns_set_child_reaper(e->ns,
+						samspaces_lkm_pidns_retire_reaper);
+	spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
 }
 
-__nocfi noinline void droid_lkm_pidns_exit(void)
+__nocfi noinline void samspaces_lkm_pidns_exit(void)
 {
-	struct droid_lkm_pidns_entry *e;
+	struct samspaces_lkm_pidns_entry *e;
 	unsigned long flags;
 	int leaked = 0;
 	bool caches_clean = true;
 	int i;
 
-#ifdef DROID_LKM_NATIVE_PID
-	if (!droid_lkm_pid_use_native && !droid_lkm_pidns_cachep)
+#ifdef SAMSPACES_LKM_NATIVE_PID
+	if (!samspaces_lkm_pid_use_native && !samspaces_lkm_pidns_cachep)
 		return;
 #else
-	if (!droid_lkm_pidns_cachep)
+	if (!samspaces_lkm_pidns_cachep)
 		return;
 #endif
 
-#ifdef DROID_LKM_NATIVE_PID
-	if (droid_lkm_pidns_nsproxy_enabled())
-		droid_native_nsproxy_exit();
+#ifdef SAMSPACES_LKM_NATIVE_PID
+	if (samspaces_lkm_pidns_nsproxy_enabled())
+		samspaces_native_nsproxy_exit();
 #endif
 
-	droid_lkm_pidns_retire_reapers();
+	samspaces_lkm_pidns_retire_reapers();
 
-	if (droid_lkm_reaper_task) {
-		kthread_stop(droid_lkm_reaper_task);
-		droid_lkm_reaper_task = NULL;
+	if (samspaces_lkm_reaper_task) {
+		kthread_stop(samspaces_lkm_reaper_task);
+		samspaces_lkm_reaper_task = NULL;
 	}
 
-	spin_lock_irqsave(&droid_lkm_zap_lock, flags);
-	INIT_LIST_HEAD(&droid_lkm_zap_list);
-	spin_unlock_irqrestore(&droid_lkm_zap_lock, flags);
+	spin_lock_irqsave(&samspaces_lkm_zap_lock, flags);
+	INIT_LIST_HEAD(&samspaces_lkm_zap_list);
+	spin_unlock_irqrestore(&samspaces_lkm_zap_lock, flags);
 
-	droid_lkm_reset_task_ns_refs();
+	samspaces_lkm_reset_task_ns_refs();
 	rcu_barrier();
 
 	for (;;) {
-		spin_lock_irqsave(&droid_lkm_pidns_lock, flags);
-		if (list_empty(&droid_lkm_pidns_list)) {
-			spin_unlock_irqrestore(&droid_lkm_pidns_lock, flags);
+		spin_lock_irqsave(&samspaces_lkm_pidns_lock, flags);
+		if (list_empty(&samspaces_lkm_pidns_list)) {
+			spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
 			break;
 		}
-		e = list_first_entry(&droid_lkm_pidns_list, struct droid_lkm_pidns_entry, node);
+		e = list_first_entry(&samspaces_lkm_pidns_list, struct samspaces_lkm_pidns_entry, node);
 		list_del_init(&e->node);
-		spin_unlock_irqrestore(&droid_lkm_pidns_lock, flags);
+		spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
 
-		if (droid_lkm_ns_stashed(droid_lkm_pidns_ns(e->ns)) ||
-		    refcount_read(droid_lkm_pidns_refcount(e->ns)) > 1 ||
-		    !idr_is_empty(droid_lkm_pidns_idr(e->ns))) {
+		if (samspaces_lkm_ns_stashed(samspaces_lkm_pidns_ns(e->ns)) ||
+		    refcount_read(samspaces_lkm_pidns_refcount(e->ns)) > 1 ||
+		    !idr_is_empty(samspaces_lkm_pidns_idr(e->ns))) {
 
-			droid_lkm_warn("pidns %p neutralized+leaked (stashed=%p count=%d)\n",
-				e->ns, droid_lkm_ns_stash_ptr(
-					droid_lkm_pidns_ns(e->ns)),
-				refcount_read(droid_lkm_pidns_refcount(e->ns)));
-			droid_lkm_pidns_set_child_reaper(
-				e->ns, droid_lkm_pidns_retire_reaper);
-			droid_lkm_ns_neutralize(droid_lkm_pidns_ns(e->ns),
-						droid_lkm_pidns_neutral_ops);
+			samspaces_lkm_warn("pidns %p neutralized+leaked (stashed=%p count=%d)\n",
+				e->ns, samspaces_lkm_ns_stash_ptr(
+					samspaces_lkm_pidns_ns(e->ns)),
+				refcount_read(samspaces_lkm_pidns_refcount(e->ns)));
+			samspaces_lkm_pidns_set_child_reaper(
+				e->ns, samspaces_lkm_pidns_retire_reaper);
+			samspaces_lkm_ns_neutralize(samspaces_lkm_pidns_ns(e->ns),
+						samspaces_lkm_pidns_neutral_ops);
 			leaked++;
 			caches_clean = false;
 			continue;
 		}
 
-#ifdef DROID_LKM_NATIVE_PID
-		if (droid_lkm_pid_use_native) {
-			droid_native_put_pid_ns(e->ns);
+#ifdef SAMSPACES_LKM_NATIVE_PID
+		if (samspaces_lkm_pid_use_native) {
+			samspaces_native_put_pid_ns(e->ns);
 			kfree(e);
 			continue;
 		}
 #endif
-		idr_destroy(droid_lkm_pidns_idr(e->ns));
-		if (droid_lkm_pidns_ns(e->ns)->inum)
-			droid_lkm_ks.proc_free_inum(
-				droid_lkm_pidns_ns(e->ns)->inum);
-		kmem_cache_free(droid_lkm_pidns_cachep, e->ns);
+		idr_destroy(samspaces_lkm_pidns_idr(e->ns));
+		if (samspaces_lkm_pidns_ns(e->ns)->inum)
+			samspaces_lkm_ks.proc_free_inum(
+				samspaces_lkm_pidns_ns(e->ns)->inum);
+		kmem_cache_free(samspaces_lkm_pidns_cachep, e->ns);
 		kfree(e);
 	}
 
 	if (leaked) {
-		droid_lkm_warn("%d pidns leaked on unload, pid caches kept\n", leaked);
+		samspaces_lkm_warn("%d pidns leaked on unload, pid caches kept\n", leaked);
 		return;
 	}
 
-#ifdef DROID_LKM_NATIVE_PID
-	if (droid_lkm_pid_use_native) {
-		droid_native_pidns_exit();
+#ifdef SAMSPACES_LKM_NATIVE_PID
+	if (samspaces_lkm_pid_use_native) {
+		samspaces_native_pidns_exit();
 		return;
 	}
 #endif
 	for (i = 0; i < MAX_PID_NS_LEVEL; i++) {
-		if (droid_lkm_pid_cache[i]) {
-			kmem_cache_destroy(droid_lkm_pid_cache[i]);
-			droid_lkm_pid_cache[i] = NULL;
+		if (samspaces_lkm_pid_cache[i]) {
+			kmem_cache_destroy(samspaces_lkm_pid_cache[i]);
+			samspaces_lkm_pid_cache[i] = NULL;
 		}
 	}
 
-	if (droid_lkm_pidns_cachep && caches_clean) {
-		kmem_cache_destroy(droid_lkm_pidns_cachep);
-		droid_lkm_pidns_cachep = NULL;
+	if (samspaces_lkm_pidns_cachep && caches_clean) {
+		kmem_cache_destroy(samspaces_lkm_pidns_cachep);
+		samspaces_lkm_pidns_cachep = NULL;
 	}
 }
 
@@ -1004,10 +1004,10 @@ __nocfi noinline void droid_lkm_pidns_exit(void)
  * no symbol to resolve and the field is touched directly as those do.
  */
 
-static int droid_lkm_pidns_sysctl_zero;
-static int droid_lkm_pidns_pid_max = PID_MAX_LIMIT;
+static int samspaces_lkm_pidns_sysctl_zero;
+static int samspaces_lkm_pidns_pid_max = PID_MAX_LIMIT;
 
-static int droid_lkm_pidns_ns_last_pid(DROID_LKM_CTL_TABLE *table, int write,
+static int samspaces_lkm_pidns_ns_last_pid(SAMSPACES_LKM_CTL_TABLE *table, int write,
 				       void *buffer, size_t *lenp, loff_t *ppos)
 {
 	struct pid_namespace *ns = task_active_pid_ns(current);
@@ -1018,8 +1018,8 @@ static int droid_lkm_pidns_ns_last_pid(DROID_LKM_CTL_TABLE *table, int write,
 		return -ENOENT;
 
 	/* the owner of the namespace authorizes the write, as upstream does */
-	if (write && (!droid_lkm_pidns_user_ns(ns) ||
-		      !ns_capable(droid_lkm_pidns_user_ns(ns),
+	if (write && (!samspaces_lkm_pidns_user_ns(ns) ||
+		      !ns_capable(samspaces_lkm_pidns_user_ns(ns),
 				  CAP_CHECKPOINT_RESTORE)))
 		return -EPERM;
 
@@ -1027,54 +1027,54 @@ static int droid_lkm_pidns_ns_last_pid(DROID_LKM_CTL_TABLE *table, int write,
 	 * the cursor is volatile in a live namespace and writers are expected to
 	 * serialize among themselves, so no lock is taken here
 	 */
-	next = READ_ONCE(droid_lkm_pidns_idr(ns)->idr_next) - 1;
+	next = READ_ONCE(samspaces_lkm_pidns_idr(ns)->idr_next) - 1;
 
 	tmp.data = &next;
 	ret = proc_dointvec_minmax(&tmp, write, buffer, lenp, ppos);
 	if (!ret && write)
-		WRITE_ONCE(droid_lkm_pidns_idr(ns)->idr_next, next + 1);
+		WRITE_ONCE(samspaces_lkm_pidns_idr(ns)->idr_next, next + 1);
 
 	return ret;
 }
 
-static struct ctl_table droid_lkm_pidns_sysctls[] = {
+static struct ctl_table samspaces_lkm_pidns_sysctls[] = {
 	{
 		.procname	= "ns_last_pid",
 		.maxlen		= sizeof(int),
 		.mode		= 0666,	/* the handler checks the capability */
-		.proc_handler	= droid_lkm_pidns_ns_last_pid,
-		.extra1		= &droid_lkm_pidns_sysctl_zero,
-		.extra2		= &droid_lkm_pidns_pid_max,
+		.proc_handler	= samspaces_lkm_pidns_ns_last_pid,
+		.extra1		= &samspaces_lkm_pidns_sysctl_zero,
+		.extra2		= &samspaces_lkm_pidns_pid_max,
 	},
 	{ }	/* 5.10 finds the end of a table through a null procname */
 };
 
-static struct ctl_table_set droid_lkm_pidns_sysctl_set;
-static struct ctl_table_header *droid_lkm_pidns_sysctl_header;
-static struct ctl_table *droid_lkm_pidns_sysctl_tbl;
+static struct ctl_table_set samspaces_lkm_pidns_sysctl_set;
+static struct ctl_table_header *samspaces_lkm_pidns_sysctl_header;
+static struct ctl_table *samspaces_lkm_pidns_sysctl_tbl;
 
-static struct ctl_table_set *droid_lkm_pidns_sysctl_lookup(struct ctl_table_root *root)
+static struct ctl_table_set *samspaces_lkm_pidns_sysctl_lookup(struct ctl_table_root *root)
 {
-	return &droid_lkm_pidns_sysctl_set;
+	return &samspaces_lkm_pidns_sysctl_set;
 }
 
-static int droid_lkm_pidns_sysctl_is_seen(struct ctl_table_set *set)
+static int samspaces_lkm_pidns_sysctl_is_seen(struct ctl_table_set *set)
 {
-	return set == &droid_lkm_pidns_sysctl_set;
+	return set == &samspaces_lkm_pidns_sysctl_set;
 }
 
-static struct ctl_table_root droid_lkm_pidns_sysctl_root = {
-	.lookup		= droid_lkm_pidns_sysctl_lookup,
+static struct ctl_table_root samspaces_lkm_pidns_sysctl_root = {
+	.lookup		= samspaces_lkm_pidns_sysctl_lookup,
 };
 
-void droid_lkm_pidns_sysctl_init(void)
+void samspaces_lkm_pidns_sysctl_init(void)
 {
 	struct path path;
 	struct ctl_table *tbl;
 	int *pid_max;
 
-	if (!droid_lkm_sysctl_ready()) {
-		droid_lkm_warn("no ns_last_pid: sysctl helpers unavailable\n");
+	if (!samspaces_lkm_sysctl_ready()) {
+		samspaces_lkm_warn("no ns_last_pid: sysctl helpers unavailable\n");
 		return;
 	}
 
@@ -1084,14 +1084,14 @@ void droid_lkm_pidns_sysctl_init(void)
 	 */
 	if (!kern_path("/proc/sys/kernel/ns_last_pid", 0, &path)) {
 		path_put(&path);
-		droid_lkm_dbg("ns_last_pid already provided by the kernel\n");
+		samspaces_lkm_dbg("ns_last_pid already provided by the kernel\n");
 		return;
 	}
 
-	tbl = kmemdup(droid_lkm_pidns_sysctls, sizeof(droid_lkm_pidns_sysctls),
+	tbl = kmemdup(samspaces_lkm_pidns_sysctls, sizeof(samspaces_lkm_pidns_sysctls),
 		      GFP_KERNEL);
 	if (!tbl) {
-		droid_lkm_warn("no ns_last_pid: out of memory\n");
+		samspaces_lkm_warn("no ns_last_pid: out of memory\n");
 		return;
 	}
 
@@ -1099,35 +1099,35 @@ void droid_lkm_pidns_sysctl_init(void)
 	 * the live pid_max is the upper bound upstream uses, and the static one
 	 * only has to be permissive enough for a kernel without the symbol
 	 */
-	pid_max = (int *)droid_lkm_sym("pid_max");
+	pid_max = (int *)samspaces_lkm_sym("pid_max");
 	if (pid_max)
 		tbl[0].extra2 = pid_max;
 
-	droid_lkm_sysctl_setup_set(&droid_lkm_pidns_sysctl_set,
-				   &droid_lkm_pidns_sysctl_root,
-				   droid_lkm_pidns_sysctl_is_seen);
-	droid_lkm_pidns_sysctl_header = droid_lkm_sysctl_register_table(
-		&droid_lkm_pidns_sysctl_set, "kernel", tbl,
-		ARRAY_SIZE(droid_lkm_pidns_sysctls) - 1);
-	if (!droid_lkm_pidns_sysctl_header) {
-		droid_lkm_sysctl_retire_set(&droid_lkm_pidns_sysctl_set);
+	samspaces_lkm_sysctl_setup_set(&samspaces_lkm_pidns_sysctl_set,
+				   &samspaces_lkm_pidns_sysctl_root,
+				   samspaces_lkm_pidns_sysctl_is_seen);
+	samspaces_lkm_pidns_sysctl_header = samspaces_lkm_sysctl_register_table(
+		&samspaces_lkm_pidns_sysctl_set, "kernel", tbl,
+		ARRAY_SIZE(samspaces_lkm_pidns_sysctls) - 1);
+	if (!samspaces_lkm_pidns_sysctl_header) {
+		samspaces_lkm_sysctl_retire_set(&samspaces_lkm_pidns_sysctl_set);
 		kfree(tbl);
-		droid_lkm_warn("ns_last_pid registration failed\n");
+		samspaces_lkm_warn("ns_last_pid registration failed\n");
 		return;
 	}
-	droid_lkm_pidns_sysctl_tbl = tbl;
+	samspaces_lkm_pidns_sysctl_tbl = tbl;
 
-	droid_lkm_info("ns_last_pid registered\n");
+	samspaces_lkm_info("ns_last_pid registered\n");
 }
 
-void droid_lkm_pidns_sysctl_exit(void)
+void samspaces_lkm_pidns_sysctl_exit(void)
 {
-	if (!droid_lkm_pidns_sysctl_header)
+	if (!samspaces_lkm_pidns_sysctl_header)
 		return;
 
-	unregister_sysctl_table(droid_lkm_pidns_sysctl_header);
-	droid_lkm_pidns_sysctl_header = NULL;
-	droid_lkm_sysctl_retire_set(&droid_lkm_pidns_sysctl_set);
-	kfree(droid_lkm_pidns_sysctl_tbl);
-	droid_lkm_pidns_sysctl_tbl = NULL;
+	unregister_sysctl_table(samspaces_lkm_pidns_sysctl_header);
+	samspaces_lkm_pidns_sysctl_header = NULL;
+	samspaces_lkm_sysctl_retire_set(&samspaces_lkm_pidns_sysctl_set);
+	kfree(samspaces_lkm_pidns_sysctl_tbl);
+	samspaces_lkm_pidns_sysctl_tbl = NULL;
 }

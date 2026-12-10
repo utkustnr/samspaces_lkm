@@ -169,13 +169,13 @@ struct sem_undo_list {
 };
 
 
-#define sem_ids(ns)	(*droid_lkm_ipcns_ids((ns), IPC_SEM_IDS))
+#define sem_ids(ns)	(*samspaces_lkm_ipcns_ids((ns), IPC_SEM_IDS))
 
 /*
  * a direct member use fails to compile, ds_ipcns.h is the only way in
  */
-#define sem_ctls	droid_lkm_use_ipcns_field
-#define used_sems	droid_lkm_use_ipcns_field
+#define sem_ctls	samspaces_lkm_use_ipcns_field
+#define used_sems	samspaces_lkm_use_ipcns_field
 
 static int newary(struct ipc_namespace *, struct ipc_params *);
 static void freeary(struct ipc_namespace *, struct kern_ipc_perm *);
@@ -250,12 +250,12 @@ static int sysvipc_sem_proc_show(struct seq_file *s, void *it);
  * See also ipc/mqueue.c for more details on the covered races.
  */
 
-#define droid_lkm_sem_ctls(ns)                                                 \
-	droid_lkm_ns_int_ptr((ns), DROID_LKM_F_IPC_NS_SEM_CTLS)
-#define sc_semmsl(ns)	droid_lkm_sem_ctls(ns)[0]
-#define sc_semmns(ns)	droid_lkm_sem_ctls(ns)[1]
-#define sc_semopm(ns)	droid_lkm_sem_ctls(ns)[2]
-#define sc_semmni(ns)	droid_lkm_sem_ctls(ns)[3]
+#define samspaces_lkm_sem_ctls(ns)                                                 \
+	samspaces_lkm_ns_int_ptr((ns), SAMSPACES_LKM_F_IPC_NS_SEM_CTLS)
+#define sc_semmsl(ns)	samspaces_lkm_sem_ctls(ns)[0]
+#define sc_semmns(ns)	samspaces_lkm_sem_ctls(ns)[1]
+#define sc_semopm(ns)	samspaces_lkm_sem_ctls(ns)[2]
+#define sc_semmni(ns)	samspaces_lkm_sem_ctls(ns)[3]
 
 void sem_init_ns(struct ipc_namespace *ns)
 {
@@ -263,7 +263,7 @@ void sem_init_ns(struct ipc_namespace *ns)
 	sc_semmns(ns) = SEMMNS;
 	sc_semopm(ns) = SEMOPM;
 	sc_semmni(ns) = SEMMNI;
-	droid_lkm_ns_int(ns, DROID_LKM_F_IPC_NS_USED_SEMS) = 0;
+	samspaces_lkm_ns_int(ns, SAMSPACES_LKM_F_IPC_NS_USED_SEMS) = 0;
 	ipc_init_ids(&sem_ids(ns));
 }
 
@@ -541,7 +541,7 @@ static int newary(struct ipc_namespace *ns, struct ipc_params *params)
 
 	if (!nsems)
 		return -EINVAL;
-	if (droid_lkm_ns_int(ns, DROID_LKM_F_IPC_NS_USED_SEMS) + nsems >
+	if (samspaces_lkm_ns_int(ns, SAMSPACES_LKM_F_IPC_NS_USED_SEMS) + nsems >
 	    sc_semmns(ns))
 		return -ENOSPC;
 
@@ -579,7 +579,7 @@ static int newary(struct ipc_namespace *ns, struct ipc_params *params)
 		ipc_rcu_putref(&sma->sem_perm, sem_rcu_free);
 		return retval;
 	}
-	droid_lkm_ns_int(ns, DROID_LKM_F_IPC_NS_USED_SEMS) += nsems;
+	samspaces_lkm_ns_int(ns, SAMSPACES_LKM_F_IPC_NS_USED_SEMS) += nsems;
 
 	sem_unlock(sma, -1);
 	rcu_read_unlock();
@@ -612,7 +612,7 @@ long ksys_semget(key_t key, int nsems, int semflg)
 	};
 	struct ipc_params sem_params;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
 	if (nsems < 0 || nsems > sc_semmsl(ns))
 		return -EINVAL;
@@ -1086,7 +1086,7 @@ static int check_qop(struct sem_array *sma, int semnum, struct sem_queue *q,
 	 */
 	pr_info_once("semctl(GETNCNT/GETZCNT) is since 3.16 Single Unix Specification compliant.\n"
 			"The task %s (%d) triggered the difference, watch for misbehavior.\n",
-			droid_lkm_task_comm(current), droid_lkm_task_pid(current));
+			samspaces_lkm_task_comm(current), samspaces_lkm_task_pid(current));
 
 	if (sop->sem_num != semnum)
 		return 0;
@@ -1191,7 +1191,7 @@ static void freeary(struct ipc_namespace *ns, struct kern_ipc_perm *ipcp)
 	rcu_read_unlock();
 
 	wake_up_q(&wake_q);
-	droid_lkm_ns_int(ns, DROID_LKM_F_IPC_NS_USED_SEMS) -= sma->sem_nsems;
+	samspaces_lkm_ns_int(ns, SAMSPACES_LKM_F_IPC_NS_USED_SEMS) -= sma->sem_nsems;
 	ipc_rcu_putref(&sma->sem_perm, sem_rcu_free);
 }
 
@@ -1331,7 +1331,7 @@ static int semctl_info(struct ipc_namespace *ns, int semid,
 	down_read(&sem_ids(ns).rwsem);
 	if (cmd == SEM_INFO) {
 		seminfo.semusz = sem_ids(ns).in_use;
-		seminfo.semaem = droid_lkm_ns_int(ns, DROID_LKM_F_IPC_NS_USED_SEMS);
+		seminfo.semaem = samspaces_lkm_ns_int(ns, SAMSPACES_LKM_F_IPC_NS_USED_SEMS);
 	} else {
 		seminfo.semusz = SEMUSZ;
 		seminfo.semaem = SEMAEM;
@@ -1661,7 +1661,7 @@ static long ksys_semctl(int semid, int semnum, int cmd, unsigned long arg, int v
 	if (semid < 0)
 		return -EINVAL;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
 	switch (cmd) {
 	case IPC_INFO:
@@ -1781,7 +1781,7 @@ static long compat_ksys_semctl(int semid, int semnum, int cmd, int arg, int vers
 	struct semid64_ds semid64;
 	int err;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
 	if (semid < 0)
 		return -EINVAL;
@@ -1854,7 +1854,7 @@ static inline int get_undo_list(struct sem_undo_list **undo_listp)
 {
 	struct sem_undo_list *undo_list;
 
-	undo_list = droid_lkm_task_undo_list(current);
+	undo_list = samspaces_lkm_task_undo_list(current);
 	if (!undo_list) {
 		undo_list = kzalloc(sizeof(*undo_list), GFP_KERNEL_ACCOUNT);
 		if (undo_list == NULL)
@@ -1863,7 +1863,7 @@ static inline int get_undo_list(struct sem_undo_list **undo_listp)
 		refcount_set(&undo_list->refcnt, 1);
 		INIT_LIST_HEAD(&undo_list->list_proc);
 
-		droid_lkm_task_undo_list_set(current, undo_list);
+		samspaces_lkm_task_undo_list_set(current, undo_list);
 	}
 	*undo_listp = undo_list;
 	return 0;
@@ -2230,7 +2230,7 @@ static long do_semtimedop(int semid, struct sembuf __user *tsops,
 	struct ipc_namespace *ns;
 	int ret;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 	if (nsops > sc_semopm(ns))
 		return -E2BIG;
 	if (nsops < 1)
@@ -2306,7 +2306,7 @@ SYSCALL_DEFINE3(semop, int, semid, struct sembuf __user *, tsops,
  * parent and child tasks.
  */
 
-int droid_lkm_copy_semundo(unsigned long clone_flags, struct task_struct *tsk)
+int samspaces_lkm_copy_semundo(unsigned long clone_flags, struct task_struct *tsk)
 {
 	struct sem_undo_list *undo_list;
 	int error;
@@ -2316,9 +2316,9 @@ int droid_lkm_copy_semundo(unsigned long clone_flags, struct task_struct *tsk)
 		if (error)
 			return error;
 		refcount_inc(&undo_list->refcnt);
-		droid_lkm_task_undo_list_set(tsk, undo_list);
+		samspaces_lkm_task_undo_list_set(tsk, undo_list);
 	} else
-		droid_lkm_task_undo_list_set(tsk, NULL);
+		samspaces_lkm_task_undo_list_set(tsk, NULL);
 
 	return 0;
 }
@@ -2335,18 +2335,18 @@ int droid_lkm_copy_semundo(unsigned long clone_flags, struct task_struct *tsk)
  * The current implementation does not do so. The POSIX standard
  * and SVID should be consulted to determine what behavior is mandated.
  */
-void droid_lkm_exit_sem_impl(struct task_struct *tsk, struct ipc_namespace *ns)
+void samspaces_lkm_exit_sem_impl(struct task_struct *tsk, struct ipc_namespace *ns)
 {
 	struct sem_undo_list *ulp;
 
 	
 	if (!ns)
-		ns = droid_lkm_ipcns_task_ns(tsk);
+		ns = samspaces_lkm_ipcns_task_ns(tsk);
 
-	ulp = droid_lkm_task_undo_list(tsk);
+	ulp = samspaces_lkm_task_undo_list(tsk);
 	if (!ulp)
 		return;
-	droid_lkm_task_undo_list_set(tsk, NULL);
+	samspaces_lkm_task_undo_list_set(tsk, NULL);
 
 	if (!refcount_dec_and_test(&ulp->refcnt))
 		return;
@@ -2491,14 +2491,14 @@ static int sysvipc_sem_proc_show(struct seq_file *s, void *it)
 #endif
 
 
-void droid_lkm_exit_sem(struct task_struct *tsk)
+void samspaces_lkm_exit_sem(struct task_struct *tsk)
 {
-	droid_lkm_exit_sem_impl(tsk, NULL);
+	samspaces_lkm_exit_sem_impl(tsk, NULL);
 }
 
-void droid_lkm_exit_sem_ns(struct task_struct *tsk, struct ipc_namespace *ns)
+void samspaces_lkm_exit_sem_ns(struct task_struct *tsk, struct ipc_namespace *ns)
 {
-	droid_lkm_exit_sem_impl(tsk, ns);
+	samspaces_lkm_exit_sem_impl(tsk, ns);
 }
 
 void ds_sem_exit_ns(struct ipc_namespace *ns)

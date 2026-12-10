@@ -56,18 +56,18 @@
 /*
  * a direct member use fails to compile, ds_ipcns.h is the only way in
  */
-#define mq_queues_count	droid_lkm_use_ipcns_field
-#define mq_queues_max	droid_lkm_use_ipcns_field
-#define mq_msg_max	droid_lkm_use_ipcns_field
-#define mq_msgsize_max	droid_lkm_use_ipcns_field
-#define mq_msg_default	droid_lkm_use_ipcns_field
-#define mq_msgsize_default	droid_lkm_use_ipcns_field
-#define mq_mnt	droid_lkm_use_ipcns_field
+#define mq_queues_count	samspaces_lkm_use_ipcns_field
+#define mq_queues_max	samspaces_lkm_use_ipcns_field
+#define mq_msg_max	samspaces_lkm_use_ipcns_field
+#define mq_msgsize_max	samspaces_lkm_use_ipcns_field
+#define mq_msg_default	samspaces_lkm_use_ipcns_field
+#define mq_msgsize_default	samspaces_lkm_use_ipcns_field
+#define mq_mnt	samspaces_lkm_use_ipcns_field
 
-#define droid_lkm_mq_scalar(ns, id)	droid_lkm_ns_uint((ns), (id))
-#define droid_lkm_mq_ptr(ns)	droid_lkm_ipcns_mq_mnt(ns)
+#define samspaces_lkm_mq_scalar(ns, id)	samspaces_lkm_ns_uint((ns), (id))
+#define samspaces_lkm_mq_ptr(ns)	samspaces_lkm_ipcns_mq_mnt(ns)
 
-DROID_LKM_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+SAMSPACES_LKM_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
 
 struct mqueue_fs_context {
 	struct ipc_namespace	*ipc_ns;
@@ -328,7 +328,7 @@ static __nocfi noinline struct inode *mqueue_get_inode(struct super_block *sb,
 	inode->i_mode = mode;
 	inode->i_uid = current_fsuid();
 	inode->i_gid = current_fsgid();
-	droid_lkm_mq_inode_init_ts(inode);
+	samspaces_lkm_mq_inode_init_ts(inode);
 
 	if (S_ISREG(mode)) {
 		struct mqueue_inode_info *info;
@@ -351,11 +351,11 @@ static __nocfi noinline struct inode *mqueue_get_inode(struct super_block *sb,
 		info->node_cache = NULL;
 		memset(&info->attr, 0, sizeof(info->attr));
 		info->attr.mq_maxmsg =
-			min(droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_MSG_MAX),
-			    droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_MSG_DEFAULT));
+			min(samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSG_MAX),
+			    samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSG_DEFAULT));
 		info->attr.mq_msgsize =
-			min(droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_MSGSIZE_MAX),
-			    droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT));
+			min(samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_MAX),
+			    samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT));
 		if (attr) {
 			info->attr.mq_maxmsg = attr->mq_maxmsg;
 			info->attr.mq_msgsize = attr->mq_msgsize;
@@ -378,14 +378,14 @@ static __nocfi noinline struct inode *mqueue_get_inode(struct super_block *sb,
 		if (info->attr.mq_maxmsg <= 0 || info->attr.mq_msgsize <= 0)
 			goto out_inode;
 		if (capable(CAP_SYS_RESOURCE)) {
-			if (info->attr.mq_maxmsg > DROID_LKM_HARD_MSGMAX ||
-			    info->attr.mq_msgsize > DROID_LKM_HARD_MSGSIZEMAX)
+			if (info->attr.mq_maxmsg > SAMSPACES_LKM_HARD_MSGMAX ||
+			    info->attr.mq_msgsize > SAMSPACES_LKM_HARD_MSGSIZEMAX)
 				goto out_inode;
 		} else {
 			if (info->attr.mq_maxmsg >
-				    droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_MSG_MAX) ||
+				    samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSG_MAX) ||
 			    info->attr.mq_msgsize >
-				    droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_MSGSIZE_MAX))
+				    samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_MAX))
 				goto out_inode;
 		}
 		ret = -EOVERFLOW;
@@ -399,14 +399,14 @@ static __nocfi noinline struct inode *mqueue_get_inode(struct super_block *sb,
 		if (mq_bytes + mq_treesize < mq_bytes)
 			goto out_inode;
 		mq_bytes += mq_treesize;
-		info->ucounts = droid_lkm_mq_ucounts_get();
+		info->ucounts = samspaces_lkm_mq_ucounts_get();
 		if (info->ucounts) {
 			long msgqueue;
 
 			spin_lock(&mq_lock);
-			msgqueue = droid_lkm_mq_ucounts_charge(info->ucounts, mq_bytes);
+			msgqueue = samspaces_lkm_mq_ucounts_charge(info->ucounts, mq_bytes);
 			if (msgqueue == LONG_MAX || msgqueue > rlimit(RLIMIT_MSGQUEUE)) {
-				droid_lkm_mq_ucounts_uncharge(info->ucounts, mq_bytes);
+				samspaces_lkm_mq_ucounts_uncharge(info->ucounts, mq_bytes);
 				spin_unlock(&mq_lock);
 				put_ucounts(info->ucounts);
 				info->ucounts = NULL;
@@ -483,9 +483,9 @@ static int mqueue_init_fs_context(struct fs_context *fc)
 	if (!ctx)
 		return -ENOMEM;
 
-	ctx->ipc_ns = get_ipc_ns(droid_lkm_ipcns_current());
+	ctx->ipc_ns = get_ipc_ns(samspaces_lkm_ipcns_current());
 	put_user_ns(fc->user_ns);
-	fc->user_ns = droid_lkm_get_user_ns(droid_lkm_ipcns_user_ns(ctx->ipc_ns));
+	fc->user_ns = samspaces_lkm_get_user_ns(samspaces_lkm_ipcns_user_ns(ctx->ipc_ns));
 	fc->fs_private = ctx;
 	fc->ops = &mqueue_fs_context_ops;
 	return 0;
@@ -509,7 +509,7 @@ static __nocfi noinline struct vfsmount *mq_create_mount(struct ipc_namespace *n
 	put_ipc_ns(ctx->ipc_ns);
 	ctx->ipc_ns = get_ipc_ns(ns);
 	put_user_ns(fc->user_ns);
-	fc->user_ns = droid_lkm_get_user_ns(droid_lkm_ipcns_user_ns(ctx->ipc_ns));
+	fc->user_ns = samspaces_lkm_get_user_ns(samspaces_lkm_ipcns_user_ns(ctx->ipc_ns));
 
 	mnt = fc_mount(fc);
 	put_fs_context(fc);
@@ -527,7 +527,7 @@ static struct inode *mqueue_alloc_inode(struct super_block *sb)
 {
 	struct mqueue_inode_info *ei;
 
-	ei = droid_lkm_mq_alloc_inode(sb, mqueue_inode_cachep);
+	ei = samspaces_lkm_mq_alloc_inode(sb, mqueue_inode_cachep);
 	if (!ei)
 		return NULL;
 	return &ei->vfs_inode;
@@ -575,7 +575,7 @@ static void mqueue_evict_inode(struct inode *inode)
 					  info->attr.mq_msgsize);
 
 		spin_lock(&mq_lock);
-		droid_lkm_mq_ucounts_uncharge(info->ucounts, mq_bytes);
+		samspaces_lkm_mq_ucounts_uncharge(info->ucounts, mq_bytes);
 		/*
 		 * get_ns_from_inode() ensures that the
 		 * (ipc_ns = sb->s_fs_info) is either a valid ipc_ns
@@ -583,7 +583,7 @@ static void mqueue_evict_inode(struct inode *inode)
 		 * We can't put it here under mq_lock, though.
 		 */
 		if (ipc_ns)
-			droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_QUEUES_COUNT)--;
+			samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_COUNT)--;
 		spin_unlock(&mq_lock);
 		put_ucounts(info->ucounts);
 		info->ucounts = NULL;
@@ -603,34 +603,34 @@ static int mqueue_create_attr(struct dentry *dentry, umode_t mode, void *arg)
 	spin_lock(&mq_lock);
 	ipc_ns = __get_ns_from_inode(dir);
 	if (!ipc_ns) {
-		struct ipc_namespace *cur = droid_lkm_ipcns_current();
+		struct ipc_namespace *cur = samspaces_lkm_ipcns_current();
 
-		droid_lkm_warn("mq create: s_fs_info null dir=%p sb=%p cur_ns=%p mnt=%p\n",
-			       dir, dir->i_sb, cur, cur ? droid_lkm_mq_ptr(cur) : NULL);
+		samspaces_lkm_warn("mq create: s_fs_info null dir=%p sb=%p cur_ns=%p mnt=%p\n",
+			       dir, dir->i_sb, cur, cur ? samspaces_lkm_mq_ptr(cur) : NULL);
 		error = -EACCES;
 		goto out_unlock;
 	}
 
-	if (droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_QUEUES_COUNT) >=
-	    droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_QUEUES_MAX) &&
+	if (samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_COUNT) >=
+	    samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_MAX) &&
 	    !capable(CAP_SYS_RESOURCE)) {
 		error = -ENOSPC;
 		goto out_unlock;
 	}
-	droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_QUEUES_COUNT)++;
+	samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_COUNT)++;
 	spin_unlock(&mq_lock);
 
 	inode = mqueue_get_inode(dir->i_sb, ipc_ns, mode, attr);
 	if (IS_ERR(inode)) {
 		error = PTR_ERR(inode);
 		spin_lock(&mq_lock);
-		droid_lkm_mq_scalar(ipc_ns, DROID_LKM_F_IPC_NS_MQ_QUEUES_COUNT)--;
+		samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_COUNT)--;
 		goto out_unlock;
 	}
 
 	put_ipc_ns(ipc_ns);
 	dir->i_size += DIRENT_SIZE;
-	droid_lkm_mq_inode_init_ts(dir);
+	samspaces_lkm_mq_inode_init_ts(dir);
 
 	d_instantiate(dentry, inode);
 	dget(dentry);
@@ -642,7 +642,7 @@ out_unlock:
 	return error;
 }
 
-static int mqueue_create(DROID_LKM_MQ_IDMAP_ARG struct inode *dir,
+static int mqueue_create(SAMSPACES_LKM_MQ_IDMAP_ARG struct inode *dir,
 			 struct dentry *dentry, umode_t mode, bool excl)
 {
 	return mqueue_create_attr(dentry, mode, NULL);
@@ -652,7 +652,7 @@ static int mqueue_unlink(struct inode *dir, struct dentry *dentry)
 {
 	struct inode *inode = d_inode(dentry);
 
-	droid_lkm_mq_inode_init_ts(dir);
+	samspaces_lkm_mq_inode_init_ts(dir);
 	dir->i_size -= DIRENT_SIZE;
 	drop_nlink(inode);
 	dput(dentry);
@@ -691,7 +691,7 @@ static ssize_t mqueue_read_file(struct file *filp, char __user *u_data,
 	if (ret <= 0)
 		return ret;
 
-	droid_lkm_mq_inode_touch(inode);
+	samspaces_lkm_mq_inode_touch(inode);
 	return ret;
 }
 
@@ -921,10 +921,10 @@ static __nocfi noinline int prepare_open(struct dentry *dentry, int oflag, int r
 	if ((oflag & O_ACCMODE) == (O_RDWR | O_WRONLY))
 		return -EINVAL;
 	acc = oflag2acc[oflag & O_ACCMODE];
-	return droid_lkm_mq_inode_permission(dentry, acc);
+	return samspaces_lkm_mq_inode_permission(dentry, acc);
 }
 
-static __nocfi noinline struct dentry *droid_lkm_mq_lookup(struct dentry *base,
+static __nocfi noinline struct dentry *samspaces_lkm_mq_lookup(struct dentry *base,
 							   const char *name)
 {
 	size_t len = strlen(name);
@@ -944,12 +944,12 @@ static __nocfi noinline struct dentry *droid_lkm_mq_lookup(struct dentry *base,
 					const struct qstr *);
 
 	if (!alloc)
-		alloc = (void *)droid_lkm_sym("d_alloc");
+		alloc = (void *)samspaces_lkm_sym("d_alloc");
 	if (!alloc)
 		return ERR_PTR(-ENOSYS);
 
 	if (!lookup)
-		lookup = (void *)droid_lkm_sym("d_lookup");
+		lookup = (void *)samspaces_lkm_sym("d_lookup");
 	/* an existing queue already has a positive dentry */
 	if (lookup) {
 		d = lookup(base, &q);
@@ -970,7 +970,7 @@ static __nocfi noinline struct dentry *droid_lkm_mq_lookup(struct dentry *base,
 static __nocfi noinline int do_mq_open(const char __user *u_name, int oflag, umode_t mode,
 		      struct mq_attr *attr)
 {
-	struct ipc_namespace *ipc_ns = droid_lkm_ipcns_current();
+	struct ipc_namespace *ipc_ns = samspaces_lkm_ipcns_current();
 	struct vfsmount *mnt;
 	struct dentry *root;
 	struct filename *name;
@@ -984,14 +984,14 @@ static __nocfi noinline int do_mq_open(const char __user *u_name, int oflag, umo
 	 * host namespace the module serves, and a namespace that has no mqueue
 	 * mount is refused rather than dereferenced
 	 */
-	if (!ipc_ns || !droid_lkm_mq_ptr(ipc_ns))
+	if (!ipc_ns || !samspaces_lkm_mq_ptr(ipc_ns))
 		return -ENODEV;
-	mnt = droid_lkm_mq_ptr(ipc_ns);
+	mnt = samspaces_lkm_mq_ptr(ipc_ns);
 	root = mnt->mnt_root;
 
 	audit_mq_open(oflag, mode, attr);
 
-	name = droid_lkm_getname(u_name);
+	name = samspaces_lkm_getname(u_name);
 	if (IS_ERR(name))
 		return PTR_ERR(name);
 
@@ -1001,20 +1001,20 @@ static __nocfi noinline int do_mq_open(const char __user *u_name, int oflag, umo
 
 	ro = mnt_want_write(mnt);	/* we'll drop it in any case */
 	inode_lock(d_inode(root));
-	path.dentry = droid_lkm_mq_lookup(root, name->name);
+	path.dentry = samspaces_lkm_mq_lookup(root, name->name);
 	if (IS_ERR(path.dentry)) {
 		error = PTR_ERR(path.dentry);
-		droid_lkm_dbg("mq open: lookup name=%s len=%zu -> %d\n",
+		samspaces_lkm_dbg("mq open: lookup name=%s len=%zu -> %d\n",
 			      name->name, strlen(name->name), error);
 		goto out_putfd;
 	}
 	path.mnt = mntget(mnt);
 	error = prepare_open(path.dentry, oflag, ro, mode, name, attr);
 	if (error)
-		droid_lkm_dbg("mq open: prepare %s ro=%d -> %d\n",
+		samspaces_lkm_dbg("mq open: prepare %s ro=%d -> %d\n",
 			      name->name, ro, error);
 	if (!error) {
-		struct file *file = dentry_open(&path, oflag, droid_lkm_task_cred(current));
+		struct file *file = dentry_open(&path, oflag, samspaces_lkm_task_cred(current));
 		if (!IS_ERR(file))
 			fd_install(fd, file);
 		else
@@ -1062,14 +1062,14 @@ __nocfi noinline SYSCALL_DEFINE1(mq_unlink, const char __user *, u_name)
 	struct filename *name;
 	struct dentry *dentry;
 	struct inode *inode = NULL;
-	struct ipc_namespace *ipc_ns = droid_lkm_ipcns_current();
+	struct ipc_namespace *ipc_ns = samspaces_lkm_ipcns_current();
 	struct vfsmount *mnt;
 
-	if (!ipc_ns || !droid_lkm_mq_ptr(ipc_ns))
+	if (!ipc_ns || !samspaces_lkm_mq_ptr(ipc_ns))
 		return -ENODEV;
-	mnt = droid_lkm_mq_ptr(ipc_ns);
+	mnt = samspaces_lkm_mq_ptr(ipc_ns);
 
-	name = droid_lkm_getname(u_name);
+	name = samspaces_lkm_getname(u_name);
 	if (IS_ERR(name))
 		return PTR_ERR(name);
 
@@ -1078,7 +1078,7 @@ __nocfi noinline SYSCALL_DEFINE1(mq_unlink, const char __user *, u_name)
 	if (err)
 		goto out_name;
 	inode_lock_nested(d_inode(mnt->mnt_root), I_MUTEX_PARENT);
-	dentry = droid_lkm_mq_lookup(mnt->mnt_root, name->name);
+	dentry = samspaces_lkm_mq_lookup(mnt->mnt_root, name->name);
 	if (IS_ERR(dentry)) {
 		err = PTR_ERR(dentry);
 		goto out_unlock;
@@ -1089,7 +1089,7 @@ __nocfi noinline SYSCALL_DEFINE1(mq_unlink, const char __user *, u_name)
 		err = -ENOENT;
 	} else {
 		ihold(inode);
-		err = droid_lkm_mq_vfs_unlink(dentry);
+		err = samspaces_lkm_mq_vfs_unlink(dentry);
 	}
 	dput(dentry);
 
@@ -1192,20 +1192,20 @@ static int do_mq_timedsend(mqd_t mqdes, const char __user *u_msg_ptr,
 	audit_mq_sendrecv(mqdes, msg_len, msg_prio, ts);
 
 	f = fdget(mqdes);
-	if (unlikely(!droid_lkm_fd_file(f))) {
+	if (unlikely(!samspaces_lkm_fd_file(f))) {
 		ret = -EBADF;
 		goto out;
 	}
 
-	inode = file_inode(droid_lkm_fd_file(f));
-	if (unlikely(droid_lkm_fd_file(f)->f_op != &mqueue_file_operations)) {
+	inode = file_inode(samspaces_lkm_fd_file(f));
+	if (unlikely(samspaces_lkm_fd_file(f)->f_op != &mqueue_file_operations)) {
 		ret = -EBADF;
 		goto out_fput;
 	}
 	info = MQUEUE_I(inode);
-	audit_file(droid_lkm_fd_file(f));
+	audit_file(samspaces_lkm_fd_file(f));
 
-	if (unlikely(!(droid_lkm_fd_file(f)->f_mode & FMODE_WRITE))) {
+	if (unlikely(!(samspaces_lkm_fd_file(f)->f_mode & FMODE_WRITE))) {
 		ret = -EBADF;
 		goto out_fput;
 	}
@@ -1245,7 +1245,7 @@ static int do_mq_timedsend(mqd_t mqdes, const char __user *u_msg_ptr,
 	}
 
 	if (info->attr.mq_curmsgs == info->attr.mq_maxmsg) {
-		if (droid_lkm_fd_file(f)->f_flags & O_NONBLOCK) {
+		if (samspaces_lkm_fd_file(f)->f_flags & O_NONBLOCK) {
 			ret = -EAGAIN;
 		} else {
 			wait.task = current;
@@ -1271,7 +1271,7 @@ static int do_mq_timedsend(mqd_t mqdes, const char __user *u_msg_ptr,
 				goto out_unlock;
 			__do_notify(info);
 		}
-		droid_lkm_mq_inode_init_ts(inode);
+		samspaces_lkm_mq_inode_init_ts(inode);
 	}
 out_unlock:
 	spin_unlock(&info->lock);
@@ -1306,20 +1306,20 @@ static int do_mq_timedreceive(mqd_t mqdes, char __user *u_msg_ptr,
 	audit_mq_sendrecv(mqdes, msg_len, 0, ts);
 
 	f = fdget(mqdes);
-	if (unlikely(!droid_lkm_fd_file(f))) {
+	if (unlikely(!samspaces_lkm_fd_file(f))) {
 		ret = -EBADF;
 		goto out;
 	}
 
-	inode = file_inode(droid_lkm_fd_file(f));
-	if (unlikely(droid_lkm_fd_file(f)->f_op != &mqueue_file_operations)) {
+	inode = file_inode(samspaces_lkm_fd_file(f));
+	if (unlikely(samspaces_lkm_fd_file(f)->f_op != &mqueue_file_operations)) {
 		ret = -EBADF;
 		goto out_fput;
 	}
 	info = MQUEUE_I(inode);
-	audit_file(droid_lkm_fd_file(f));
+	audit_file(samspaces_lkm_fd_file(f));
 
-	if (unlikely(!(droid_lkm_fd_file(f)->f_mode & FMODE_READ))) {
+	if (unlikely(!(samspaces_lkm_fd_file(f)->f_mode & FMODE_READ))) {
 		ret = -EBADF;
 		goto out_fput;
 	}
@@ -1349,7 +1349,7 @@ static int do_mq_timedreceive(mqd_t mqdes, char __user *u_msg_ptr,
 	}
 
 	if (info->attr.mq_curmsgs == 0) {
-		if (droid_lkm_fd_file(f)->f_flags & O_NONBLOCK) {
+		if (samspaces_lkm_fd_file(f)->f_flags & O_NONBLOCK) {
 			spin_unlock(&info->lock);
 			ret = -EAGAIN;
 		} else {
@@ -1365,7 +1365,7 @@ static int do_mq_timedreceive(mqd_t mqdes, char __user *u_msg_ptr,
 
 		msg_ptr = msg_get(info);
 
-		droid_lkm_mq_inode_init_ts(inode);
+		samspaces_lkm_mq_inode_init_ts(inode);
 
 		/* There is now free space in queue. */
 		pipelined_receive(&wake_q, info);
@@ -1462,17 +1462,17 @@ static __nocfi noinline int do_mq_notify(mqd_t mqdes, const struct sigevent *not
 			/* and attach it to the socket */
 retry:
 			f = fdget(notification->sigev_signo);
-			if (!droid_lkm_fd_file(f)) {
+			if (!samspaces_lkm_fd_file(f)) {
 				ret = -EBADF;
 				goto out;
 			}
 			/* 6.18 carries the fd form only */
-			if (droid_lkm_p_netlink_getsockbyfd)
-				sock = droid_lkm_mq_netlink_getsockbyfd(
+			if (samspaces_lkm_p_netlink_getsockbyfd)
+				sock = samspaces_lkm_mq_netlink_getsockbyfd(
 					notification->sigev_signo);
 			else
 				sock = netlink_getsockbyfilp(
-					droid_lkm_fd_file(f));
+					samspaces_lkm_fd_file(f));
 			fdput(f);
 			if (IS_ERR(sock)) {
 				ret = PTR_ERR(sock);
@@ -1491,13 +1491,13 @@ retry:
 	}
 
 	f = fdget(mqdes);
-	if (!droid_lkm_fd_file(f)) {
+	if (!samspaces_lkm_fd_file(f)) {
 		ret = -EBADF;
 		goto out;
 	}
 
-	inode = file_inode(droid_lkm_fd_file(f));
-	if (unlikely(droid_lkm_fd_file(f)->f_op != &mqueue_file_operations)) {
+	inode = file_inode(samspaces_lkm_fd_file(f));
+	if (unlikely(samspaces_lkm_fd_file(f)->f_op != &mqueue_file_operations)) {
 		ret = -EBADF;
 		goto out_fput;
 	}
@@ -1508,7 +1508,7 @@ retry:
 	if (notification == NULL) {
 		if (info->notify_owner == task_tgid(current)) {
 			remove_notification(info);
-			droid_lkm_mq_inode_touch(inode);
+			samspaces_lkm_mq_inode_touch(inode);
 		}
 	} else if (info->notify_owner != NULL) {
 		ret = -EBUSY;
@@ -1533,8 +1533,8 @@ retry:
 		}
 
 		info->notify_owner = get_pid(task_tgid(current));
-		info->notify_user_ns = droid_lkm_get_user_ns(droid_lkm_current_user_ns());
-		droid_lkm_mq_inode_touch(inode);
+		info->notify_user_ns = samspaces_lkm_get_user_ns(samspaces_lkm_current_user_ns());
+		samspaces_lkm_mq_inode_touch(inode);
 	}
 	spin_unlock(&info->lock);
 out_fput:
@@ -1571,33 +1571,33 @@ static int do_mq_getsetattr(int mqdes, struct mq_attr *new, struct mq_attr *old)
 		return -EINVAL;
 
 	f = fdget(mqdes);
-	if (!droid_lkm_fd_file(f))
+	if (!samspaces_lkm_fd_file(f))
 		return -EBADF;
 
-	if (unlikely(droid_lkm_fd_file(f)->f_op != &mqueue_file_operations)) {
+	if (unlikely(samspaces_lkm_fd_file(f)->f_op != &mqueue_file_operations)) {
 		fdput(f);
 		return -EBADF;
 	}
 
-	inode = file_inode(droid_lkm_fd_file(f));
+	inode = file_inode(samspaces_lkm_fd_file(f));
 	info = MQUEUE_I(inode);
 
 	spin_lock(&info->lock);
 
 	if (old) {
 		*old = info->attr;
-		old->mq_flags = droid_lkm_fd_file(f)->f_flags & O_NONBLOCK;
+		old->mq_flags = samspaces_lkm_fd_file(f)->f_flags & O_NONBLOCK;
 	}
 	if (new) {
 		audit_mq_getsetattr(mqdes, new);
-		spin_lock(&droid_lkm_fd_file(f)->f_lock);
+		spin_lock(&samspaces_lkm_fd_file(f)->f_lock);
 		if (new->mq_flags & O_NONBLOCK)
-			droid_lkm_fd_file(f)->f_flags |= O_NONBLOCK;
+			samspaces_lkm_fd_file(f)->f_flags |= O_NONBLOCK;
 		else
-			droid_lkm_fd_file(f)->f_flags &= ~O_NONBLOCK;
-		spin_unlock(&droid_lkm_fd_file(f)->f_lock);
+			samspaces_lkm_fd_file(f)->f_flags &= ~O_NONBLOCK;
+		spin_unlock(&samspaces_lkm_fd_file(f)->f_lock);
 
-		droid_lkm_mq_inode_touch(inode);
+		samspaces_lkm_mq_inode_touch(inode);
 	}
 
 	spin_unlock(&info->lock);
@@ -1800,39 +1800,39 @@ static struct file_system_type mqueue_fs_type = {
 
 #pragma clang attribute pop
 
-int droid_lkm_mq_init_ns(struct ipc_namespace *ns)
+int samspaces_lkm_mq_init_ns(struct ipc_namespace *ns)
 {
 	struct vfsmount *m;
 
-	droid_lkm_mq_scalar(ns, DROID_LKM_F_IPC_NS_MQ_QUEUES_COUNT) = 0;
-	droid_lkm_mq_scalar(ns, DROID_LKM_F_IPC_NS_MQ_QUEUES_MAX) =
-		DROID_LKM_DFLT_QUEUESMAX;
-	droid_lkm_mq_scalar(ns, DROID_LKM_F_IPC_NS_MQ_MSG_MAX) =
-		DROID_LKM_DFLT_MSGMAX;
-	droid_lkm_mq_scalar(ns, DROID_LKM_F_IPC_NS_MQ_MSGSIZE_MAX) =
-		DROID_LKM_DFLT_MSGSIZEMAX;
-	droid_lkm_mq_scalar(ns, DROID_LKM_F_IPC_NS_MQ_MSG_DEFAULT) =
-		DROID_LKM_DFLT_MSG;
-	droid_lkm_mq_scalar(ns, DROID_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT) =
-		DROID_LKM_DFLT_MSGSIZE;
+	samspaces_lkm_mq_scalar(ns, SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_COUNT) = 0;
+	samspaces_lkm_mq_scalar(ns, SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_MAX) =
+		SAMSPACES_LKM_DFLT_QUEUESMAX;
+	samspaces_lkm_mq_scalar(ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSG_MAX) =
+		SAMSPACES_LKM_DFLT_MSGMAX;
+	samspaces_lkm_mq_scalar(ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_MAX) =
+		SAMSPACES_LKM_DFLT_MSGSIZEMAX;
+	samspaces_lkm_mq_scalar(ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSG_DEFAULT) =
+		SAMSPACES_LKM_DFLT_MSG;
+	samspaces_lkm_mq_scalar(ns, SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_DEFAULT) =
+		SAMSPACES_LKM_DFLT_MSGSIZE;
 
 	m = mq_create_mount(ns);
 	if (IS_ERR(m))
 		return PTR_ERR(m);
-	droid_lkm_ipcns_set_mq_mnt(ns, m);
+	samspaces_lkm_ipcns_set_mq_mnt(ns, m);
 	return 0;
 }
 
-void droid_lkm_mq_clear_sbinfo(struct ipc_namespace *ns)
+void samspaces_lkm_mq_clear_sbinfo(struct ipc_namespace *ns)
 {
-	droid_lkm_mq_ptr(ns)->mnt_sb->s_fs_info = NULL;
+	samspaces_lkm_mq_ptr(ns)->mnt_sb->s_fs_info = NULL;
 }
 
-int __init droid_lkm_mqueue_fs_init(void)
+int __init samspaces_lkm_mqueue_fs_init(void)
 {
 	int error;
 
-	error = droid_lkm_mqueue_shim_init();
+	error = samspaces_lkm_mqueue_shim_init();
 	if (error)
 		return error;
 
@@ -1841,7 +1841,7 @@ int __init droid_lkm_mqueue_fs_init(void)
 				SLAB_HWCACHE_ALIGN|SLAB_ACCOUNT, init_once);
 	if (mqueue_inode_cachep == NULL) {
 		/* the calls are wired off the readiness flag, so it cannot stay set */
-		droid_lkm_mqueue_shim_retract();
+		samspaces_lkm_mqueue_shim_retract();
 		return -ENOMEM;
 	}
 
@@ -1856,44 +1856,44 @@ int __init droid_lkm_mqueue_fs_init(void)
 	if (error) {
 		if (error == -EBUSY) {
 			/* the authoritative answer, better than any symbol guess */
-			droid_lkm_caps.posix_mqueue.owner = DROID_LKM_KERNEL;
-			droid_lkm_caps.posix_mqueue.reason = "the running kernel registered the mqueue filesystem itself";
-			droid_lkm_info("mqueue: the running kernel owns the mqueue filesystem, the module port stays off\n");
-			droid_lkm_mqueue_shim_retract();
+			samspaces_lkm_caps.posix_mqueue.owner = SAMSPACES_LKM_KERNEL;
+			samspaces_lkm_caps.posix_mqueue.reason = "the running kernel registered the mqueue filesystem itself";
+			samspaces_lkm_info("mqueue: the running kernel owns the mqueue filesystem, the module port stays off\n");
+			samspaces_lkm_mqueue_shim_retract();
 			error = -ENODATA;
 		}
 		goto out_kmem;
 	}
 
-	if (!droid_lkm_setup_mq_sysctls(droid_lkm_ipcns_host_ns())) {
-		droid_lkm_warn("mqueue: sysctl registration failed\n");
+	if (!samspaces_lkm_setup_mq_sysctls(samspaces_lkm_ipcns_host_ns())) {
+		samspaces_lkm_warn("mqueue: sysctl registration failed\n");
 		error = -ENOMEM;
 		goto out_filesystem;
 	}
 
 	spin_lock_init(&mq_lock);
 
-	error = droid_lkm_mq_init_ns(droid_lkm_ipcns_host_ns());
+	error = samspaces_lkm_mq_init_ns(samspaces_lkm_ipcns_host_ns());
 	if (error)
 		goto out_sysctl;
 
-	droid_lkm_info("mqueue shim ready (12 unexported VFS/netlink/timer helpers resolved)\n");
+	samspaces_lkm_info("mqueue shim ready (12 unexported VFS/netlink/timer helpers resolved)\n");
 	return 0;
 
 out_sysctl:
-	droid_lkm_retire_mq_sysctls(droid_lkm_ipcns_host_ns());
+	samspaces_lkm_retire_mq_sysctls(samspaces_lkm_ipcns_host_ns());
 out_filesystem:
 	unregister_filesystem(&mqueue_fs_type);
-	droid_lkm_mqueue_shim_retract();
+	samspaces_lkm_mqueue_shim_retract();
 out_kmem:
 	rcu_barrier();
 	kmem_cache_destroy(mqueue_inode_cachep);
 	return error;
 }
 
-void droid_lkm_mqueue_fs_exit(void)
+void samspaces_lkm_mqueue_fs_exit(void)
 {
-	droid_lkm_retire_mq_sysctls(droid_lkm_ipcns_host_ns());
+	samspaces_lkm_retire_mq_sysctls(samspaces_lkm_ipcns_host_ns());
 	unregister_filesystem(&mqueue_fs_type);
 	rcu_barrier();
 	kmem_cache_destroy(mqueue_inode_cachep);

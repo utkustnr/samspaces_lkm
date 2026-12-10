@@ -11,54 +11,54 @@
 #include "ds.h"
 #include "nsproxy.h"
 
-struct droid_native_nsproxy_deferred {
+struct samspaces_native_nsproxy_deferred {
 	struct nsproxy *ns;
 	struct llist_node node;
 };
 
-static void (*droid_native_kernel_free_nsproxy)(struct nsproxy *ns);
-static LLIST_HEAD(droid_native_nsproxy_deferred);
-static struct work_struct droid_native_nsproxy_work;
-static bool droid_native_nsproxy_ready;
+static void (*samspaces_native_kernel_free_nsproxy)(struct nsproxy *ns);
+static LLIST_HEAD(samspaces_native_nsproxy_deferred);
+static struct work_struct samspaces_native_nsproxy_work;
+static bool samspaces_native_nsproxy_ready;
 
-static __nocfi void droid_native_nsproxy_work_fn(struct work_struct *work)
+static __nocfi void samspaces_native_nsproxy_work_fn(struct work_struct *work)
 {
-	struct droid_native_nsproxy_deferred *entry, *tmp;
-	struct llist_node *node = llist_del_all(&droid_native_nsproxy_deferred);
+	struct samspaces_native_nsproxy_deferred *entry, *tmp;
+	struct llist_node *node = llist_del_all(&samspaces_native_nsproxy_deferred);
 
 	llist_for_each_entry_safe(entry, tmp, node, node) {
-		droid_native_kernel_free_nsproxy(entry->ns);
+		samspaces_native_kernel_free_nsproxy(entry->ns);
 		kfree(entry);
 	}
 }
 
-void droid_native_nsproxy_set_free(void (*free_nsproxy)(struct nsproxy *ns))
+void samspaces_native_nsproxy_set_free(void (*free_nsproxy)(struct nsproxy *ns))
 {
-	droid_native_kernel_free_nsproxy = free_nsproxy;
+	samspaces_native_kernel_free_nsproxy = free_nsproxy;
 }
 
-int droid_native_nsproxy_init(void)
+int samspaces_native_nsproxy_init(void)
 {
-	INIT_WORK(&droid_native_nsproxy_work, droid_native_nsproxy_work_fn);
-	droid_native_nsproxy_ready = true;
+	INIT_WORK(&samspaces_native_nsproxy_work, samspaces_native_nsproxy_work_fn);
+	samspaces_native_nsproxy_ready = true;
 	return 0;
 }
 
-void droid_native_nsproxy_exit(void)
+void samspaces_native_nsproxy_exit(void)
 {
-	if (!droid_native_nsproxy_ready)
+	if (!samspaces_native_nsproxy_ready)
 		return;
-	flush_work(&droid_native_nsproxy_work);
+	flush_work(&samspaces_native_nsproxy_work);
 }
 
-void droid_native_nsproxy_defer_free(struct nsproxy *ns)
+void samspaces_native_nsproxy_defer_free(struct nsproxy *ns)
 {
-	struct droid_native_nsproxy_deferred *entry;
+	struct samspaces_native_nsproxy_deferred *entry;
 
 	entry = kmalloc(sizeof(*entry), GFP_ATOMIC);
 	if (!entry)
 		return;
 	entry->ns = ns;
-	llist_add(&entry->node, &droid_native_nsproxy_deferred);
-	schedule_work(&droid_native_nsproxy_work);
+	llist_add(&entry->node, &samspaces_native_nsproxy_deferred);
+	schedule_work(&samspaces_native_nsproxy_work);
 }

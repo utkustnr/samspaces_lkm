@@ -3,8 +3,8 @@
  * Copyright (C) 2026 dere3046
  */
 
-#ifndef DROID_LKM_MISC_H
-#define DROID_LKM_MISC_H
+#ifndef SAMSPACES_DEVTMPFS_H
+#define SAMSPACES_DEVTMPFS_H
 
 #include <linux/types.h>
 #include <linux/kernel.h>
@@ -13,21 +13,21 @@
 #include "core.h"
 #include "ds_compat.h"
 
-#define DROID_LKM_MISC_TAG "droid_lkm_misc"
+#define SAMSPACES_DEVTMPFS_TAG "samspaces_devtmpfs"
 
-#define droid_lkm_misc_info(fmt, ...) pr_info("[" DROID_LKM_MISC_TAG "] " fmt, ##__VA_ARGS__)
-#define droid_lkm_misc_warn(fmt, ...) pr_warn("[" DROID_LKM_MISC_TAG "] " fmt, ##__VA_ARGS__)
-#define droid_lkm_misc_err(fmt, ...) pr_err("[" DROID_LKM_MISC_TAG "] " fmt, ##__VA_ARGS__)
+#define samspaces_devtmpfs_info(fmt, ...) pr_info("[" SAMSPACES_DEVTMPFS_TAG "] " fmt, ##__VA_ARGS__)
+#define samspaces_devtmpfs_warn(fmt, ...) pr_warn("[" SAMSPACES_DEVTMPFS_TAG "] " fmt, ##__VA_ARGS__)
+#define samspaces_devtmpfs_err(fmt, ...) pr_err("[" SAMSPACES_DEVTMPFS_TAG "] " fmt, ##__VA_ARGS__)
 
-extern bool droid_lkm_misc_verbose;
-#define droid_lkm_misc_dbg(fmt, ...)                                                 \
+extern bool samspaces_devtmpfs_verbose;
+#define samspaces_devtmpfs_dbg(fmt, ...)                                                 \
 	do {                                                                         \
-		if (droid_lkm_misc_verbose)                                          \
-			pr_info("[" DROID_LKM_MISC_TAG "/dbg] " fmt, ##__VA_ARGS__); \
+		if (samspaces_devtmpfs_verbose)                                          \
+			pr_info("[" SAMSPACES_DEVTMPFS_TAG "/dbg] " fmt, ##__VA_ARGS__); \
 	} while (0)
 
 /* the GKI gate rejects part of the export list, so unexported and risky symbols are resolved by name */
-static inline unsigned long __nocfi droid_lkm_misc_sym(const char *name)
+static inline unsigned long __nocfi samspaces_devtmpfs_sym(const char *name)
 {
 	return ds_compat_sym(name);
 }

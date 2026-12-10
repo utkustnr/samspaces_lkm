@@ -16,7 +16,7 @@
 #define DS_COMPAT_NONGKI_SCAN_BACK	(8UL * 1024 * 1024)
 #define DS_COMPAT_NONGKI_SCAN_FWD	(8UL * 1024 * 1024)
 
-static const char *ds_compat_module = "droid_lkm";
+static const char *ds_compat_module = "samspaces_lkm";
 static const char *ds_compat_own_prefix = "";
 
 #define ds_compat_info(fmt, ...)                                               \

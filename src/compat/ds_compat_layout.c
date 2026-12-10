@@ -12,9 +12,9 @@
 #include "type_info.h"
 
 #define ds_layout_info(l, fmt, ...) \
-	pr_info("[I] [%s] " fmt, (l)->module ? (l)->module : "droid_lkm", ##__VA_ARGS__)
+	pr_info("[I] [%s] " fmt, (l)->module ? (l)->module : "samspaces_lkm", ##__VA_ARGS__)
 #define ds_layout_warn(l, fmt, ...) \
-	pr_warn("[W] [%s] " fmt, (l)->module ? (l)->module : "droid_lkm", ##__VA_ARGS__)
+	pr_warn("[W] [%s] " fmt, (l)->module ? (l)->module : "samspaces_lkm", ##__VA_ARGS__)
 
 const char *ds_compat_state_name(u8 state)
 {

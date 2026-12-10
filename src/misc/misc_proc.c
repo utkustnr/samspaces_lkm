@@ -6,7 +6,7 @@
  *
  * Droidspaces has to be able to ask what is available instead of probing for
  * behaviour it might not get, and an operator has to be able to see which
- * feature was refused and on which symbol. /proc/droid_lkm_misc/status is that
+ * feature was refused and on which symbol. /proc/samspaces_devtmpfs/status is that
  * answer: one line per feature, filled in by the init path that owns it, and
  * open for reading to everyone because it describes the kernel rather than any
  * one container.
@@ -26,63 +26,63 @@
 #include "misc_proc.h"
 #include "devtmpfs/devtmpfs.h"
 
-#define DROID_LKM_MISC_REPORT_SLOTS 24
-#define DROID_LKM_MISC_REPORT_NAME 28
-#define DROID_LKM_MISC_REPORT_STATE 14
-#define DROID_LKM_MISC_REPORT_DETAIL 72
+#define SAMSPACES_DEVTMPFS_REPORT_SLOTS 24
+#define SAMSPACES_DEVTMPFS_REPORT_NAME 28
+#define SAMSPACES_DEVTMPFS_REPORT_STATE 14
+#define SAMSPACES_DEVTMPFS_REPORT_DETAIL 72
 
 static struct {
 	bool used;
-	char name[DROID_LKM_MISC_REPORT_NAME];
-	char state[DROID_LKM_MISC_REPORT_STATE];
-	char detail[DROID_LKM_MISC_REPORT_DETAIL];
-} droid_lkm_misc_report_slots[DROID_LKM_MISC_REPORT_SLOTS];
+	char name[SAMSPACES_DEVTMPFS_REPORT_NAME];
+	char state[SAMSPACES_DEVTMPFS_REPORT_STATE];
+	char detail[SAMSPACES_DEVTMPFS_REPORT_DETAIL];
+} samspaces_devtmpfs_report_slots[SAMSPACES_DEVTMPFS_REPORT_SLOTS];
 
-static DEFINE_MUTEX(droid_lkm_misc_report_lock);
+static DEFINE_MUTEX(samspaces_devtmpfs_report_lock);
 
-static struct proc_dir_entry *droid_lkm_misc_dir;
-static struct proc_dir_entry *(*droid_lkm_misc_proc_mkdir)(const char *name,
+static struct proc_dir_entry *samspaces_devtmpfs_dir;
+static struct proc_dir_entry *(*samspaces_devtmpfs_proc_mkdir)(const char *name,
 		struct proc_dir_entry *parent);
-static struct proc_dir_entry *(*droid_lkm_misc_proc_create)(const char *name,
+static struct proc_dir_entry *(*samspaces_devtmpfs_proc_create)(const char *name,
 		umode_t mode, struct proc_dir_entry *parent,
 		const struct proc_ops *ops);
-static int (*droid_lkm_misc_proc_remove_subtree)(const char *name,
+static int (*samspaces_devtmpfs_proc_remove_subtree)(const char *name,
 		struct proc_dir_entry *parent);
 
-void droid_lkm_misc_report(const char *name, const char *state, const char *detail)
+void samspaces_devtmpfs_report(const char *name, const char *state, const char *detail)
 {
 	unsigned int i;
 
 	if (!name || !state)
 		return;
 
-	mutex_lock(&droid_lkm_misc_report_lock);
+	mutex_lock(&samspaces_devtmpfs_report_lock);
 
-	for (i = 0; i < DROID_LKM_MISC_REPORT_SLOTS; i++) {
-		if (droid_lkm_misc_report_slots[i].used &&
-		    strcmp(droid_lkm_misc_report_slots[i].name, name))
+	for (i = 0; i < SAMSPACES_DEVTMPFS_REPORT_SLOTS; i++) {
+		if (samspaces_devtmpfs_report_slots[i].used &&
+		    strcmp(samspaces_devtmpfs_report_slots[i].name, name))
 			continue;
 		break;
 	}
 
-	if (i == DROID_LKM_MISC_REPORT_SLOTS) {
-		droid_lkm_misc_warn("report full, dropped: %s\n", name);
-		mutex_unlock(&droid_lkm_misc_report_lock);
+	if (i == SAMSPACES_DEVTMPFS_REPORT_SLOTS) {
+		samspaces_devtmpfs_warn("report full, dropped: %s\n", name);
+		mutex_unlock(&samspaces_devtmpfs_report_lock);
 		return;
 	}
 
-	droid_lkm_misc_report_slots[i].used = true;
-	strscpy(droid_lkm_misc_report_slots[i].name, name,
-		sizeof(droid_lkm_misc_report_slots[i].name));
-	strscpy(droid_lkm_misc_report_slots[i].state, state,
-		sizeof(droid_lkm_misc_report_slots[i].state));
-	strscpy(droid_lkm_misc_report_slots[i].detail, detail ? detail : "",
-		sizeof(droid_lkm_misc_report_slots[i].detail));
+	samspaces_devtmpfs_report_slots[i].used = true;
+	strscpy(samspaces_devtmpfs_report_slots[i].name, name,
+		sizeof(samspaces_devtmpfs_report_slots[i].name));
+	strscpy(samspaces_devtmpfs_report_slots[i].state, state,
+		sizeof(samspaces_devtmpfs_report_slots[i].state));
+	strscpy(samspaces_devtmpfs_report_slots[i].detail, detail ? detail : "",
+		sizeof(samspaces_devtmpfs_report_slots[i].detail));
 
-	mutex_unlock(&droid_lkm_misc_report_lock);
+	mutex_unlock(&samspaces_devtmpfs_report_lock);
 }
 
-ssize_t droid_lkm_misc_proc_read_text(char __user *ubuf, size_t count,
+ssize_t samspaces_devtmpfs_proc_read_text(char __user *ubuf, size_t count,
 				      loff_t *ppos, const char *text, int len)
 {
 	if (*ppos < 0)
@@ -102,7 +102,7 @@ ssize_t droid_lkm_misc_proc_read_text(char __user *ubuf, size_t count,
 	return count;
 }
 
-loff_t droid_lkm_misc_proc_llseek(struct file *file, loff_t offset, int whence)
+loff_t samspaces_devtmpfs_proc_llseek(struct file *file, loff_t offset, int whence)
 {
 	loff_t pos;
 
@@ -129,39 +129,39 @@ loff_t droid_lkm_misc_proc_llseek(struct file *file, loff_t offset, int whence)
 	return pos;
 }
 
-static int droid_lkm_misc_report_text(char *buf, int size)
+static int samspaces_devtmpfs_report_text(char *buf, int size)
 {
 	int len = 0;
 	unsigned int i;
 
-	mutex_lock(&droid_lkm_misc_report_lock);
+	mutex_lock(&samspaces_devtmpfs_report_lock);
 
-	for (i = 0; i < DROID_LKM_MISC_REPORT_SLOTS; i++) {
-		if (!droid_lkm_misc_report_slots[i].used)
+	for (i = 0; i < SAMSPACES_DEVTMPFS_REPORT_SLOTS; i++) {
+		if (!samspaces_devtmpfs_report_slots[i].used)
 			continue;
 		if (len >= size - 1)
 			break;
 
-		if (!strcmp(droid_lkm_misc_report_slots[i].name, "devtmpfs") &&
-		    droid_lkm_misc_devtmpfs_is_ready()) {
+		if (!strcmp(samspaces_devtmpfs_report_slots[i].name, "devtmpfs") &&
+		    samspaces_devtmpfs_is_ready()) {
 			len += scnprintf(buf + len, size - len,
 				"%-24s %-14s %lu nodes, fs registered\n",
 				"devtmpfs", "ready",
-				droid_lkm_misc_devtmpfs_nodes_count());
+				samspaces_devtmpfs_nodes_count());
 		} else {
 			len += scnprintf(buf + len, size - len, "%-24s %-14s %s\n",
-				droid_lkm_misc_report_slots[i].name,
-				droid_lkm_misc_report_slots[i].state,
-				droid_lkm_misc_report_slots[i].detail);
+				samspaces_devtmpfs_report_slots[i].name,
+				samspaces_devtmpfs_report_slots[i].state,
+				samspaces_devtmpfs_report_slots[i].detail);
 		}
 	}
 
-	mutex_unlock(&droid_lkm_misc_report_lock);
+	mutex_unlock(&samspaces_devtmpfs_report_lock);
 
 	return len;
 }
 
-static ssize_t droid_lkm_misc_status_read(struct file *file, char __user *ubuf,
+static ssize_t samspaces_devtmpfs_status_read(struct file *file, char __user *ubuf,
 					  size_t count, loff_t *ppos)
 {
 	char *buf = kmalloc(PAGE_SIZE, GFP_KERNEL);
@@ -170,48 +170,48 @@ static ssize_t droid_lkm_misc_status_read(struct file *file, char __user *ubuf,
 	if (!buf)
 		return -ENOMEM;
 
-	ret = droid_lkm_misc_proc_read_text(ubuf, count, ppos, buf,
-					    droid_lkm_misc_report_text(buf, PAGE_SIZE));
+	ret = samspaces_devtmpfs_proc_read_text(ubuf, count, ppos, buf,
+					    samspaces_devtmpfs_report_text(buf, PAGE_SIZE));
 	kfree(buf);
 
 	return ret;
 }
 
-static ssize_t droid_lkm_misc_version_read(struct file *file, char __user *ubuf,
+static ssize_t samspaces_devtmpfs_version_read(struct file *file, char __user *ubuf,
 					   size_t count, loff_t *ppos)
 {
-	static const char version[] = __stringify(DROID_LKM_MISC_ABI) "\n";
+	static const char version[] = __stringify(SAMSPACES_DEVTMPFS_ABI) "\n";
 
-	return droid_lkm_misc_proc_read_text(ubuf, count, ppos, version,
+	return samspaces_devtmpfs_proc_read_text(ubuf, count, ppos, version,
 					     sizeof(version) - 1);
 }
 
-static const struct proc_ops droid_lkm_misc_status_ops = {
-	.proc_read	= droid_lkm_misc_status_read,
-	.proc_lseek	= droid_lkm_misc_proc_llseek,
+static const struct proc_ops samspaces_devtmpfs_status_ops = {
+	.proc_read	= samspaces_devtmpfs_status_read,
+	.proc_lseek	= samspaces_devtmpfs_proc_llseek,
 };
 
-static const struct proc_ops droid_lkm_misc_version_ops = {
-	.proc_read	= droid_lkm_misc_version_read,
-	.proc_lseek	= droid_lkm_misc_proc_llseek,
+static const struct proc_ops samspaces_devtmpfs_version_ops = {
+	.proc_read	= samspaces_devtmpfs_version_read,
+	.proc_lseek	= samspaces_devtmpfs_proc_llseek,
 };
 
-static int droid_lkm_misc_proc_resolve(void)
+static int samspaces_devtmpfs_proc_resolve(void)
 {
 	struct {
 		const char *name;
 		void **slot;
 	} syms[] = {
-		{ "proc_mkdir",		(void **)&droid_lkm_misc_proc_mkdir },
-		{ "proc_create",	(void **)&droid_lkm_misc_proc_create },
-		{ "remove_proc_subtree", (void **)&droid_lkm_misc_proc_remove_subtree },
+		{ "proc_mkdir",		(void **)&samspaces_devtmpfs_proc_mkdir },
+		{ "proc_create",	(void **)&samspaces_devtmpfs_proc_create },
+		{ "remove_proc_subtree", (void **)&samspaces_devtmpfs_proc_remove_subtree },
 	};
 	unsigned int i;
 
 	for (i = 0; i < ARRAY_SIZE(syms); i++) {
-		*syms[i].slot = (void *)droid_lkm_misc_sym(syms[i].name);
+		*syms[i].slot = (void *)samspaces_devtmpfs_sym(syms[i].name);
 		if (!*syms[i].slot) {
-			droid_lkm_misc_warn("control plane: %s not found\n",
+			samspaces_devtmpfs_warn("control plane: %s not found\n",
 					    syms[i].name);
 			return -ENOENT;
 		}
@@ -220,47 +220,47 @@ static int droid_lkm_misc_proc_resolve(void)
 	return 0;
 }
 
-int droid_lkm_misc_proc_init(void)
+int samspaces_devtmpfs_proc_init(void)
 {
 	int ret;
 
-	droid_lkm_misc_report("module", "ready", "droid_lkm_misc abi "
-			      __stringify(DROID_LKM_MISC_ABI));
-	droid_lkm_misc_report("kallsyms", klnum_val ? "ready" : "unsupported",
+	samspaces_devtmpfs_report("module", "ready", "samspaces_devtmpfs abi "
+			      __stringify(SAMSPACES_DEVTMPFS_ABI));
+	samspaces_devtmpfs_report("kallsyms", klnum_val ? "ready" : "unsupported",
 			      klnum_val ? "resolved by name" : "recovery failed");
 
-	ret = droid_lkm_misc_proc_resolve();
+	ret = samspaces_devtmpfs_proc_resolve();
 	if (ret) {
-		droid_lkm_misc_report("control plane", "unsupported",
+		samspaces_devtmpfs_report("control plane", "unsupported",
 				      "procfs symbols not found");
 		return ret;
 	}
 
-	droid_lkm_misc_dir = droid_lkm_misc_proc_mkdir("droid_lkm_misc", NULL);
-	if (!droid_lkm_misc_dir) {
-		droid_lkm_misc_report("control plane", "unsupported", "mkdir failed");
+	samspaces_devtmpfs_dir = samspaces_devtmpfs_proc_mkdir("samspaces_devtmpfs", NULL);
+	if (!samspaces_devtmpfs_dir) {
+		samspaces_devtmpfs_report("control plane", "unsupported", "mkdir failed");
 		return -ENOMEM;
 	}
 
-	if (!droid_lkm_misc_proc_create("status", 0444, droid_lkm_misc_dir,
-					&droid_lkm_misc_status_ops) ||
-	    !droid_lkm_misc_proc_create("version", 0444, droid_lkm_misc_dir,
-					&droid_lkm_misc_version_ops)) {
-		droid_lkm_misc_proc_remove_subtree("droid_lkm_misc", NULL);
-		droid_lkm_misc_dir = NULL;
-		droid_lkm_misc_report("control plane", "unsupported", "create failed");
+	if (!samspaces_devtmpfs_proc_create("status", 0444, samspaces_devtmpfs_dir,
+					&samspaces_devtmpfs_status_ops) ||
+	    !samspaces_devtmpfs_proc_create("version", 0444, samspaces_devtmpfs_dir,
+					&samspaces_devtmpfs_version_ops)) {
+		samspaces_devtmpfs_proc_remove_subtree("samspaces_devtmpfs", NULL);
+		samspaces_devtmpfs_dir = NULL;
+		samspaces_devtmpfs_report("control plane", "unsupported", "create failed");
 		return -ENOMEM;
 	}
 
 	return 0;
 }
 
-void droid_lkm_misc_proc_exit(void)
+void samspaces_devtmpfs_proc_exit(void)
 {
-	if (!droid_lkm_misc_dir)
+	if (!samspaces_devtmpfs_dir)
 		return;
 
 	/* int, not void, KCFI hashes the return type too */
-	droid_lkm_misc_proc_remove_subtree("droid_lkm_misc", NULL);
-	droid_lkm_misc_dir = NULL;
+	samspaces_devtmpfs_proc_remove_subtree("samspaces_devtmpfs", NULL);
+	samspaces_devtmpfs_dir = NULL;
 }

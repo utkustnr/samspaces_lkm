@@ -30,7 +30,7 @@
  *     mount of devtmpfs is still alive, including one that was lazily unmounted
  *     and is waiting for its deferred cleanup. The internal mount is what keeps
  *     a superblock alive in the quiet case, so it is dropped by an explicit
- *     release step (/sys/module/droid_lkm_misc/parameters/release) before
+ *     release step (/sys/module/samspaces_devtmpfs/parameters/release) before
  *     unloading, the same discipline as unmounting a filesystem before rmmod.
  *   - Upstream sees every device register from early boot. This walks the
  *     devices that already exist first, through devices_kset.
@@ -66,10 +66,10 @@
 #include "ds_hook.h"
 #include "devtmpfs.h"
 
-__nocfi noinline int droid_lkm_devtmpfs_device_add(struct device *dev);
-__nocfi noinline void droid_lkm_devtmpfs_device_del(struct device *dev);
+__nocfi noinline int samspaces_devtmpfs_device_add(struct device *dev);
+__nocfi noinline void samspaces_devtmpfs_device_del(struct device *dev);
 
-struct droid_lkm_devtmpfs_ksym {
+struct samspaces_devtmpfs_ksym {
 	struct vfsmount *(*vfs_kern_mount)(struct file_system_type *type, int flags,
 					   const char *name, void *data);
 	int (*register_filesystem)(struct file_system_type *fs);
@@ -104,29 +104,29 @@ struct droid_lkm_devtmpfs_ksym {
 	struct mnt_idmap *nop_mnt_idmap;
 };
 
-static struct droid_lkm_devtmpfs_ksym droid_lkm_devtmpfs_ks;
+static struct samspaces_devtmpfs_ksym samspaces_devtmpfs_ks;
 
-static struct task_struct *droid_lkm_devtmpfs_thread;
-static struct vfsmount *droid_lkm_devtmpfs_mnt;
-static bool droid_lkm_devtmpfs_registered;
-static atomic_long_t droid_lkm_devtmpfs_nodes = ATOMIC_LONG_INIT(0);
+static struct task_struct *samspaces_devtmpfs_thread;
+static struct vfsmount *samspaces_devtmpfs_mnt;
+static bool samspaces_devtmpfs_registered;
+static atomic_long_t samspaces_devtmpfs_nodes = ATOMIC_LONG_INIT(0);
 
-static struct ds_hook droid_lkm_devtmpfs_add_hook;
-static struct ds_hook droid_lkm_devtmpfs_del_hook;
-static int (*droid_lkm_devtmpfs_add_orig)(struct device *dev);
-static void (*droid_lkm_devtmpfs_del_orig)(struct device *dev);
+static struct ds_hook samspaces_devtmpfs_add_hook;
+static struct ds_hook samspaces_devtmpfs_del_hook;
+static int (*samspaces_devtmpfs_add_orig)(struct device *dev);
+static void (*samspaces_devtmpfs_del_orig)(struct device *dev);
 
 /* upstream's is_blockdev(), which is a static inline in drivers/base/base.h */
-static bool droid_lkm_devtmpfs_is_blockdev(struct device *dev)
+static bool samspaces_devtmpfs_is_blockdev(struct device *dev)
 {
-	return droid_lkm_devtmpfs_ks.block_class &&
-	       dev->class == droid_lkm_devtmpfs_ks.block_class;
+	return samspaces_devtmpfs_ks.block_class &&
+	       dev->class == samspaces_devtmpfs_ks.block_class;
 }
 
-static DEFINE_SPINLOCK(droid_lkm_devtmpfs_req_lock);
+static DEFINE_SPINLOCK(samspaces_devtmpfs_req_lock);
 
-struct droid_lkm_devtmpfs_req {
-	struct droid_lkm_devtmpfs_req *next;
+struct samspaces_devtmpfs_req {
+	struct samspaces_devtmpfs_req *next;
 	struct completion done;
 	int err;
 	const char *name;
@@ -136,12 +136,12 @@ struct droid_lkm_devtmpfs_req {
 	struct device *dev;
 };
 
-static struct droid_lkm_devtmpfs_req *droid_lkm_devtmpfs_requests;
+static struct samspaces_devtmpfs_req *samspaces_devtmpfs_requests;
 
 /* mount setup against teardown, so a release cannot kill the superblock mid mount */
-static DEFINE_MUTEX(droid_lkm_devtmpfs_lock);
+static DEFINE_MUTEX(samspaces_devtmpfs_lock);
 
-static struct dentry *droid_lkm_devtmpfs_public_mount(struct file_system_type *fs_type,
+static struct dentry *samspaces_devtmpfs_public_mount(struct file_system_type *fs_type,
 						      int flags, const char *dev_name,
 						      void *data)
 {
@@ -149,31 +149,31 @@ static struct dentry *droid_lkm_devtmpfs_public_mount(struct file_system_type *f
 	struct dentry *root;
 	int err;
 
-	mutex_lock(&droid_lkm_devtmpfs_lock);
+	mutex_lock(&samspaces_devtmpfs_lock);
 
-	if (!droid_lkm_devtmpfs_mnt) {
-		mutex_unlock(&droid_lkm_devtmpfs_lock);
+	if (!samspaces_devtmpfs_mnt) {
+		mutex_unlock(&samspaces_devtmpfs_lock);
 		return ERR_PTR(-ENODEV);
 	}
 
 	/* one instance for the whole system, the internal superblock */
-	s = droid_lkm_devtmpfs_mnt->mnt_sb;
+	s = samspaces_devtmpfs_mnt->mnt_sb;
 	atomic_inc(&s->s_active);
 	down_write(&s->s_umount);
-	err = droid_lkm_devtmpfs_ks.reconfigure_single(s, flags, data);
+	err = samspaces_devtmpfs_ks.reconfigure_single(s, flags, data);
 	if (err < 0) {
-		droid_lkm_devtmpfs_ks.deactivate_locked_super(s);
-		mutex_unlock(&droid_lkm_devtmpfs_lock);
+		samspaces_devtmpfs_ks.deactivate_locked_super(s);
+		mutex_unlock(&samspaces_devtmpfs_lock);
 		return ERR_PTR(err);
 	}
 
 	root = dget(s->s_root);
-	mutex_unlock(&droid_lkm_devtmpfs_lock);
+	mutex_unlock(&samspaces_devtmpfs_lock);
 
 	return root;
 }
 
-static struct file_system_type droid_lkm_devtmpfs_internal_type = {
+static struct file_system_type samspaces_devtmpfs_internal_type = {
 	.name		= "devtmpfs",
 	.init_fs_context = NULL,	/* filled in from the kernel's shmem */
 	.kill_sb	= NULL,
@@ -181,30 +181,30 @@ static struct file_system_type droid_lkm_devtmpfs_internal_type = {
 	.owner		= THIS_MODULE,
 };
 
-static struct file_system_type droid_lkm_devtmpfs_type = {
+static struct file_system_type samspaces_devtmpfs_type = {
 	.name		= "devtmpfs",
-	.mount		= droid_lkm_devtmpfs_public_mount,
+	.mount		= samspaces_devtmpfs_public_mount,
 	.owner		= THIS_MODULE,
 };
 
-static int droid_lkm_devtmpfs_submit(struct droid_lkm_devtmpfs_req *req,
+static int samspaces_devtmpfs_submit(struct samspaces_devtmpfs_req *req,
 				     const char *tmp)
 {
 	struct task_struct *thread;
 
 	init_completion(&req->done);
 
-	spin_lock(&droid_lkm_devtmpfs_req_lock);
-	thread = droid_lkm_devtmpfs_thread;
+	spin_lock(&samspaces_devtmpfs_req_lock);
+	thread = samspaces_devtmpfs_thread;
 	if (!thread) {
-		spin_unlock(&droid_lkm_devtmpfs_req_lock);
+		spin_unlock(&samspaces_devtmpfs_req_lock);
 		kfree(tmp);
 		return -ENODEV;
 	}
-	req->next = droid_lkm_devtmpfs_requests;
-	droid_lkm_devtmpfs_requests = req;
+	req->next = samspaces_devtmpfs_requests;
+	samspaces_devtmpfs_requests = req;
 	wake_up_process(thread);
-	spin_unlock(&droid_lkm_devtmpfs_req_lock);
+	spin_unlock(&samspaces_devtmpfs_req_lock);
 
 	wait_for_completion(&req->done);
 
@@ -213,61 +213,61 @@ static int droid_lkm_devtmpfs_submit(struct droid_lkm_devtmpfs_req *req,
 	return req->err;
 }
 
-static int droid_lkm_devtmpfs_create_node(struct device *dev)
+static int samspaces_devtmpfs_create_node(struct device *dev)
 {
 	const char *tmp = NULL;
-	struct droid_lkm_devtmpfs_req req;
+	struct samspaces_devtmpfs_req req;
 
-	if (!READ_ONCE(droid_lkm_devtmpfs_thread))
+	if (!READ_ONCE(samspaces_devtmpfs_thread))
 		return 0;
 
 	req.mode = 0;
 	req.uid = GLOBAL_ROOT_UID;
 	req.gid = GLOBAL_ROOT_GID;
-	req.name = droid_lkm_devtmpfs_ks.device_get_devnode(dev, &req.mode, &req.uid,
+	req.name = samspaces_devtmpfs_ks.device_get_devnode(dev, &req.mode, &req.uid,
 							    &req.gid, &tmp);
 	if (!req.name)
 		return -ENOMEM;
 
 	if (req.mode == 0)
 		req.mode = 0600;
-	if (droid_lkm_devtmpfs_is_blockdev(dev))
+	if (samspaces_devtmpfs_is_blockdev(dev))
 		req.mode |= S_IFBLK;
 	else
 		req.mode |= S_IFCHR;
 
 	req.dev = dev;
 
-	return droid_lkm_devtmpfs_submit(&req, tmp);
+	return samspaces_devtmpfs_submit(&req, tmp);
 }
 
-static int droid_lkm_devtmpfs_delete_node(struct device *dev)
+static int samspaces_devtmpfs_delete_node(struct device *dev)
 {
 	const char *tmp = NULL;
-	struct droid_lkm_devtmpfs_req req;
+	struct samspaces_devtmpfs_req req;
 
-	if (!READ_ONCE(droid_lkm_devtmpfs_thread))
+	if (!READ_ONCE(samspaces_devtmpfs_thread))
 		return 0;
 
-	req.name = droid_lkm_devtmpfs_ks.device_get_devnode(dev, NULL, NULL, NULL, &tmp);
+	req.name = samspaces_devtmpfs_ks.device_get_devnode(dev, NULL, NULL, NULL, &tmp);
 	if (!req.name)
 		return -ENOMEM;
 
 	req.mode = 0;
 	req.dev = dev;
 
-	return droid_lkm_devtmpfs_submit(&req, tmp);
+	return samspaces_devtmpfs_submit(&req, tmp);
 }
 
 /* a request can still be queued after the unhook, so fail what is left */
-static void droid_lkm_devtmpfs_drain(void)
+static void samspaces_devtmpfs_drain(void)
 {
-	struct droid_lkm_devtmpfs_req *req, *next;
+	struct samspaces_devtmpfs_req *req, *next;
 
-	spin_lock(&droid_lkm_devtmpfs_req_lock);
-	req = droid_lkm_devtmpfs_requests;
-	droid_lkm_devtmpfs_requests = NULL;
-	spin_unlock(&droid_lkm_devtmpfs_req_lock);
+	spin_lock(&samspaces_devtmpfs_req_lock);
+	req = samspaces_devtmpfs_requests;
+	samspaces_devtmpfs_requests = NULL;
+	spin_unlock(&samspaces_devtmpfs_req_lock);
 
 	while (req) {
 		next = req->next;
@@ -278,11 +278,11 @@ static void droid_lkm_devtmpfs_drain(void)
 }
 
 /* walk the name inside the internal mount, optionally create dirs, return the leaf length and its parent */
-static int droid_lkm_devtmpfs_parent(const char *name, bool create,
+static int samspaces_devtmpfs_parent(const char *name, bool create,
 				     struct dentry **parent_out,
 				     const char **leaf_out)
 {
-	struct dentry *parent = dget(droid_lkm_devtmpfs_mnt->mnt_root);
+	struct dentry *parent = dget(samspaces_devtmpfs_mnt->mnt_root);
 	const char *s = name;
 	int err = 0;
 
@@ -304,7 +304,7 @@ static int droid_lkm_devtmpfs_parent(const char *name, bool create,
 		}
 
 		inode_lock_nested(d_inode(parent), I_MUTEX_PARENT);
-		next = droid_lkm_devtmpfs_ks.lookup_one_len(s, parent, len);
+		next = samspaces_devtmpfs_ks.lookup_one_len(s, parent, len);
 		if (IS_ERR(next)) {
 			inode_unlock(d_inode(parent));
 			err = PTR_ERR(next);
@@ -315,12 +315,12 @@ static int droid_lkm_devtmpfs_parent(const char *name, bool create,
 			if (!create) {
 				err = -ENOENT;
 			} else {
-				err = droid_lkm_devtmpfs_ks.vfs_mkdir(
-					droid_lkm_devtmpfs_ks.nop_mnt_idmap,
+				err = samspaces_devtmpfs_ks.vfs_mkdir(
+					samspaces_devtmpfs_ks.nop_mnt_idmap,
 					d_inode(parent), next, 0755);
 				if (!err)
 					/* mark as kernel-created inode */
-					d_inode(next)->i_private = &droid_lkm_devtmpfs_thread;
+					d_inode(next)->i_private = &samspaces_devtmpfs_thread;
 			}
 		}
 		inode_unlock(d_inode(parent));
@@ -341,25 +341,25 @@ static int droid_lkm_devtmpfs_parent(const char *name, bool create,
 	return err;
 }
 
-static int droid_lkm_devtmpfs_handle_create(const char *nodename, umode_t mode,
+static int samspaces_devtmpfs_handle_create(const char *nodename, umode_t mode,
 					    kuid_t uid, kgid_t gid, struct device *dev)
 {
 	struct dentry *parent, *dentry;
 	const char *leaf;
 	int len, err;
 
-	len = droid_lkm_devtmpfs_parent(nodename, true, &parent, &leaf);
+	len = samspaces_devtmpfs_parent(nodename, true, &parent, &leaf);
 	if (len < 0)
 		return len;
 
 	inode_lock_nested(d_inode(parent), I_MUTEX_PARENT);
-	dentry = droid_lkm_devtmpfs_ks.lookup_one_len(leaf, parent, len);
+	dentry = samspaces_devtmpfs_ks.lookup_one_len(leaf, parent, len);
 	if (IS_ERR(dentry)) {
 		err = PTR_ERR(dentry);
 		goto out_unlock;
 	}
 
-	err = droid_lkm_devtmpfs_ks.vfs_mknod(droid_lkm_devtmpfs_ks.nop_mnt_idmap,
+	err = samspaces_devtmpfs_ks.vfs_mknod(samspaces_devtmpfs_ks.nop_mnt_idmap,
 					      d_inode(parent), dentry,
 					      mode, dev->devt);
 	if (!err) {
@@ -371,13 +371,13 @@ static int droid_lkm_devtmpfs_handle_create(const char *nodename, umode_t mode,
 		newattrs.ia_valid = ATTR_MODE | ATTR_UID | ATTR_GID;
 		/* notify_change wants the affected inode locked by its caller */
 		inode_lock(d_inode(dentry));
-		droid_lkm_devtmpfs_ks.notify_change(droid_lkm_devtmpfs_ks.nop_mnt_idmap,
+		samspaces_devtmpfs_ks.notify_change(samspaces_devtmpfs_ks.nop_mnt_idmap,
 						    dentry, &newattrs, NULL);
 		inode_unlock(d_inode(dentry));
 
 		/* mark as kernel-created inode */
-		d_inode(dentry)->i_private = &droid_lkm_devtmpfs_thread;
-		atomic_long_inc(&droid_lkm_devtmpfs_nodes);
+		d_inode(dentry)->i_private = &samspaces_devtmpfs_thread;
+		atomic_long_inc(&samspaces_devtmpfs_nodes);
 	}
 
 	dput(dentry);
@@ -389,21 +389,21 @@ out_unlock:
 }
 
 /* remove the dirs a node left behind, consumes the reference handed in */
-static void droid_lkm_devtmpfs_prune(struct dentry *dir)
+static void samspaces_devtmpfs_prune(struct dentry *dir)
 {
-	struct dentry *root = droid_lkm_devtmpfs_mnt->mnt_root;
+	struct dentry *root = samspaces_devtmpfs_mnt->mnt_root;
 
 	while (dir && dir != root) {
 		struct dentry *up;
 		int err;
 
 		if (!d_really_is_positive(dir) ||
-		    d_inode(dir)->i_private != &droid_lkm_devtmpfs_thread)
+		    d_inode(dir)->i_private != &samspaces_devtmpfs_thread)
 			break;
 
-		up = droid_lkm_devtmpfs_ks.dget_parent(dir);
+		up = samspaces_devtmpfs_ks.dget_parent(dir);
 		inode_lock_nested(d_inode(up), I_MUTEX_PARENT);
-		err = droid_lkm_devtmpfs_ks.vfs_rmdir(droid_lkm_devtmpfs_ks.nop_mnt_idmap,
+		err = samspaces_devtmpfs_ks.vfs_rmdir(samspaces_devtmpfs_ks.nop_mnt_idmap,
 						      d_inode(up), dir);
 		inode_unlock(d_inode(up));
 
@@ -416,15 +416,15 @@ static void droid_lkm_devtmpfs_prune(struct dentry *dir)
 	dput(dir);
 }
 
-static int droid_lkm_devtmpfs_mynode(struct device *dev, struct inode *inode,
+static int samspaces_devtmpfs_mynode(struct device *dev, struct inode *inode,
 				     struct kstat *stat)
 {
 	/* did we create it */
-	if (inode->i_private != &droid_lkm_devtmpfs_thread)
+	if (inode->i_private != &samspaces_devtmpfs_thread)
 		return 0;
 
 	/* does the dev_t match */
-	if (droid_lkm_devtmpfs_is_blockdev(dev)) {
+	if (samspaces_devtmpfs_is_blockdev(dev)) {
 		if (!S_ISBLK(stat->mode))
 			return 0;
 	} else {
@@ -439,18 +439,18 @@ static int droid_lkm_devtmpfs_mynode(struct device *dev, struct inode *inode,
 	return 1;
 }
 
-static int droid_lkm_devtmpfs_handle_remove(const char *nodename, struct device *dev)
+static int samspaces_devtmpfs_handle_remove(const char *nodename, struct device *dev)
 {
 	struct dentry *parent, *dentry;
 	const char *leaf;
 	int len, err, deleted = 0;
 
-	len = droid_lkm_devtmpfs_parent(nodename, false, &parent, &leaf);
+	len = samspaces_devtmpfs_parent(nodename, false, &parent, &leaf);
 	if (len < 0)
 		return len;
 
 	inode_lock_nested(d_inode(parent), I_MUTEX_PARENT);
-	dentry = droid_lkm_devtmpfs_ks.lookup_one_len(leaf, parent, len);
+	dentry = samspaces_devtmpfs_ks.lookup_one_len(leaf, parent, len);
 	if (IS_ERR(dentry)) {
 		err = PTR_ERR(dentry);
 		goto out_unlock;
@@ -458,12 +458,12 @@ static int droid_lkm_devtmpfs_handle_remove(const char *nodename, struct device 
 
 	if (d_really_is_positive(dentry)) {
 		struct kstat stat;
-		struct path p = { .mnt = droid_lkm_devtmpfs_mnt, .dentry = dentry };
+		struct path p = { .mnt = samspaces_devtmpfs_mnt, .dentry = dentry };
 
-		err = droid_lkm_devtmpfs_ks.vfs_getattr(&p, &stat,
+		err = samspaces_devtmpfs_ks.vfs_getattr(&p, &stat,
 							STATX_TYPE | STATX_MODE,
 							AT_STATX_SYNC_AS_STAT);
-		if (!err && droid_lkm_devtmpfs_mynode(dev, d_inode(dentry), &stat)) {
+		if (!err && samspaces_devtmpfs_mynode(dev, d_inode(dentry), &stat)) {
 			struct iattr newattrs;
 
 			/*
@@ -475,18 +475,18 @@ static int droid_lkm_devtmpfs_handle_remove(const char *nodename, struct device 
 			newattrs.ia_mode = stat.mode & ~0777;
 			newattrs.ia_valid = ATTR_UID | ATTR_GID | ATTR_MODE;
 			inode_lock(d_inode(dentry));
-			droid_lkm_devtmpfs_ks.notify_change(
-				droid_lkm_devtmpfs_ks.nop_mnt_idmap, dentry,
+			samspaces_devtmpfs_ks.notify_change(
+				samspaces_devtmpfs_ks.nop_mnt_idmap, dentry,
 				&newattrs, NULL);
 			inode_unlock(d_inode(dentry));
 
-			err = droid_lkm_devtmpfs_ks.vfs_unlink(
-				droid_lkm_devtmpfs_ks.nop_mnt_idmap,
+			err = samspaces_devtmpfs_ks.vfs_unlink(
+				samspaces_devtmpfs_ks.nop_mnt_idmap,
 				d_inode(parent), dentry, NULL);
 			if (!err) {
 				deleted = 1;
-				if (atomic_long_read(&droid_lkm_devtmpfs_nodes) > 0)
-					atomic_long_dec(&droid_lkm_devtmpfs_nodes);
+				if (atomic_long_read(&samspaces_devtmpfs_nodes) > 0)
+					atomic_long_dec(&samspaces_devtmpfs_nodes);
 			} else if (err == -ENOENT) {
 				deleted = 1;
 			}
@@ -500,50 +500,50 @@ out_unlock:
 	inode_unlock(d_inode(parent));
 
 	if (deleted && strchr(nodename, '/'))
-		droid_lkm_devtmpfs_prune(parent);
+		samspaces_devtmpfs_prune(parent);
 	else
 		dput(parent);
 
 	return err;
 }
 
-static int droid_lkm_devtmpfs_handle(const char *name, umode_t mode, kuid_t uid,
+static int samspaces_devtmpfs_handle(const char *name, umode_t mode, kuid_t uid,
 				     kgid_t gid, struct device *dev)
 {
 	if (mode)
-		return droid_lkm_devtmpfs_handle_create(name, mode, uid, gid, dev);
+		return samspaces_devtmpfs_handle_create(name, mode, uid, gid, dev);
 
-	return droid_lkm_devtmpfs_handle_remove(name, dev);
+	return samspaces_devtmpfs_handle_remove(name, dev);
 }
 
-static int droid_lkm_devtmpfs_thread_fn(void *p)
+static int samspaces_devtmpfs_thread_fn(void *p)
 {
 	while (!kthread_should_stop()) {
-		spin_lock(&droid_lkm_devtmpfs_req_lock);
-		while (droid_lkm_devtmpfs_requests) {
-			struct droid_lkm_devtmpfs_req *req = droid_lkm_devtmpfs_requests;
+		spin_lock(&samspaces_devtmpfs_req_lock);
+		while (samspaces_devtmpfs_requests) {
+			struct samspaces_devtmpfs_req *req = samspaces_devtmpfs_requests;
 
-			droid_lkm_devtmpfs_requests = NULL;
-			spin_unlock(&droid_lkm_devtmpfs_req_lock);
+			samspaces_devtmpfs_requests = NULL;
+			spin_unlock(&samspaces_devtmpfs_req_lock);
 			while (req) {
-				struct droid_lkm_devtmpfs_req *next = req->next;
+				struct samspaces_devtmpfs_req *next = req->next;
 
-				req->err = droid_lkm_devtmpfs_handle(req->name, req->mode,
+				req->err = samspaces_devtmpfs_handle(req->name, req->mode,
 								     req->uid, req->gid,
 								     req->dev);
 				complete(&req->done);
 				req = next;
 			}
-			spin_lock(&droid_lkm_devtmpfs_req_lock);
+			spin_lock(&samspaces_devtmpfs_req_lock);
 		}
 		__set_current_state(TASK_INTERRUPTIBLE);
 		/* kthread_stop() between the loop test and here would be a lost wakeup */
 		if (kthread_should_stop()) {
 			__set_current_state(TASK_RUNNING);
-			spin_unlock(&droid_lkm_devtmpfs_req_lock);
+			spin_unlock(&samspaces_devtmpfs_req_lock);
 			break;
 		}
-		spin_unlock(&droid_lkm_devtmpfs_req_lock);
+		spin_unlock(&samspaces_devtmpfs_req_lock);
 		schedule();
 	}
 
@@ -551,19 +551,19 @@ static int droid_lkm_devtmpfs_thread_fn(void *p)
 }
 
 /* devices registered before this module loaded, refs taken under the kset lock */
-static void droid_lkm_devtmpfs_populate(void)
+static void samspaces_devtmpfs_populate(void)
 {
 	struct kobject *kobj;
 	unsigned int count = 0, i = 0;
 	struct device **devs;
 
-	if (!droid_lkm_devtmpfs_ks.devices_kset)
+	if (!samspaces_devtmpfs_ks.devices_kset)
 		return;
 
-	spin_lock(&droid_lkm_devtmpfs_ks.devices_kset->list_lock);
-	list_for_each_entry(kobj, &droid_lkm_devtmpfs_ks.devices_kset->list, entry)
+	spin_lock(&samspaces_devtmpfs_ks.devices_kset->list_lock);
+	list_for_each_entry(kobj, &samspaces_devtmpfs_ks.devices_kset->list, entry)
 		count++;
-	spin_unlock(&droid_lkm_devtmpfs_ks.devices_kset->list_lock);
+	spin_unlock(&samspaces_devtmpfs_ks.devices_kset->list_lock);
 
 	if (!count)
 		return;
@@ -572,282 +572,282 @@ static void droid_lkm_devtmpfs_populate(void)
 	if (!devs)
 		return;
 
-	spin_lock(&droid_lkm_devtmpfs_ks.devices_kset->list_lock);
-	list_for_each_entry(kobj, &droid_lkm_devtmpfs_ks.devices_kset->list, entry) {
+	spin_lock(&samspaces_devtmpfs_ks.devices_kset->list_lock);
+	list_for_each_entry(kobj, &samspaces_devtmpfs_ks.devices_kset->list, entry) {
 		if (i == count)
 			break;
 		if (kref_get_unless_zero(&kobj->kref))
 			devs[i++] = kobj_to_dev(kobj);
 	}
-	spin_unlock(&droid_lkm_devtmpfs_ks.devices_kset->list_lock);
+	spin_unlock(&samspaces_devtmpfs_ks.devices_kset->list_lock);
 
 	while (i--) {
 		if (MAJOR(devs[i]->devt))
-			droid_lkm_devtmpfs_create_node(devs[i]);
+			samspaces_devtmpfs_create_node(devs[i]);
 		put_device(devs[i]);
 	}
 
 	kfree(devs);
 }
 
-__nocfi noinline int droid_lkm_devtmpfs_device_add(struct device *dev)
+__nocfi noinline int samspaces_devtmpfs_device_add(struct device *dev)
 {
 	int (*orig)(struct device *);
 	int ret;
 
-	orig = ds_hook_call_orig(&droid_lkm_devtmpfs_add_hook,
-				 droid_lkm_devtmpfs_add_orig);
+	orig = ds_hook_call_orig(&samspaces_devtmpfs_add_hook,
+				 samspaces_devtmpfs_add_orig);
 	ret = orig ? orig(dev) : -ENODEV;
-	ds_hook_leave(&droid_lkm_devtmpfs_add_hook);
+	ds_hook_leave(&samspaces_devtmpfs_add_hook);
 	if (!ret && dev && MAJOR(dev->devt))
-		droid_lkm_devtmpfs_create_node(dev);
+		samspaces_devtmpfs_create_node(dev);
 
 	return ret;
 }
 
-__nocfi noinline void droid_lkm_devtmpfs_device_del(struct device *dev)
+__nocfi noinline void samspaces_devtmpfs_device_del(struct device *dev)
 {
 	void (*orig)(struct device *);
 
 	/* remove before device_del tears down the device fields device_get_devnode reads */
 	if (dev && MAJOR(dev->devt))
-		droid_lkm_devtmpfs_delete_node(dev);
+		samspaces_devtmpfs_delete_node(dev);
 
-	orig = ds_hook_call_orig(&droid_lkm_devtmpfs_del_hook,
-				 droid_lkm_devtmpfs_del_orig);
+	orig = ds_hook_call_orig(&samspaces_devtmpfs_del_hook,
+				 samspaces_devtmpfs_del_orig);
 	if (orig)
 		orig(dev);
-	ds_hook_leave(&droid_lkm_devtmpfs_del_hook);
+	ds_hook_leave(&samspaces_devtmpfs_del_hook);
 }
 
-static void droid_lkm_devtmpfs_stop_thread(void)
+static void samspaces_devtmpfs_stop_thread(void)
 {
 	struct task_struct *thread;
 
-	spin_lock(&droid_lkm_devtmpfs_req_lock);
-	thread = droid_lkm_devtmpfs_thread;
-	droid_lkm_devtmpfs_thread = NULL;
-	spin_unlock(&droid_lkm_devtmpfs_req_lock);
+	spin_lock(&samspaces_devtmpfs_req_lock);
+	thread = samspaces_devtmpfs_thread;
+	samspaces_devtmpfs_thread = NULL;
+	spin_unlock(&samspaces_devtmpfs_req_lock);
 
 	if (thread) {
 		kthread_stop(thread);
-		droid_lkm_devtmpfs_drain();
+		samspaces_devtmpfs_drain();
 	}
 }
 
-static void droid_lkm_devtmpfs_unhook(void)
+static void samspaces_devtmpfs_unhook(void)
 {
-	if (droid_lkm_devtmpfs_del_hook.live) {
-		ds_hook_remove(&droid_lkm_devtmpfs_del_hook);
-		droid_lkm_devtmpfs_del_orig = NULL;
+	if (samspaces_devtmpfs_del_hook.live) {
+		ds_hook_remove(&samspaces_devtmpfs_del_hook);
+		samspaces_devtmpfs_del_orig = NULL;
 	}
-	if (droid_lkm_devtmpfs_add_hook.live) {
-		ds_hook_remove(&droid_lkm_devtmpfs_add_hook);
-		droid_lkm_devtmpfs_add_orig = NULL;
+	if (samspaces_devtmpfs_add_hook.live) {
+		ds_hook_remove(&samspaces_devtmpfs_add_hook);
+		samspaces_devtmpfs_add_orig = NULL;
 	}
 }
 
-static int droid_lkm_devtmpfs_resolve(void)
+static int samspaces_devtmpfs_resolve(void)
 {
 	struct {
 		const char *name;
 		void **slot;
 	} syms[] = {
-		{ "vfs_kern_mount",	(void **)&droid_lkm_devtmpfs_ks.vfs_kern_mount },
-		{ "register_filesystem", (void **)&droid_lkm_devtmpfs_ks.register_filesystem },
-		{ "unregister_filesystem", (void **)&droid_lkm_devtmpfs_ks.unregister_filesystem },
-		{ "reconfigure_single",	(void **)&droid_lkm_devtmpfs_ks.reconfigure_single },
-		{ "deactivate_locked_super", (void **)&droid_lkm_devtmpfs_ks.deactivate_locked_super },
-		{ "kern_unmount",	(void **)&droid_lkm_devtmpfs_ks.kern_unmount },
-		{ "shmem_init_fs_context", (void **)&droid_lkm_devtmpfs_ks.shmem_init_fs_context },
-		{ "kill_litter_super",	(void **)&droid_lkm_devtmpfs_ks.kill_litter_super },
-		{ "lookup_one_len",	(void **)&droid_lkm_devtmpfs_ks.lookup_one_len },
-		{ "dget_parent",	(void **)&droid_lkm_devtmpfs_ks.dget_parent },
-		{ "vfs_mknod",		(void **)&droid_lkm_devtmpfs_ks.vfs_mknod },
-		{ "vfs_mkdir",		(void **)&droid_lkm_devtmpfs_ks.vfs_mkdir },
-		{ "notify_change",	(void **)&droid_lkm_devtmpfs_ks.notify_change },
-		{ "vfs_unlink",		(void **)&droid_lkm_devtmpfs_ks.vfs_unlink },
-		{ "vfs_rmdir",		(void **)&droid_lkm_devtmpfs_ks.vfs_rmdir },
-		{ "vfs_getattr",	(void **)&droid_lkm_devtmpfs_ks.vfs_getattr },
-		{ "device_get_devnode",	(void **)&droid_lkm_devtmpfs_ks.device_get_devnode },
-		{ "block_class",	(void **)&droid_lkm_devtmpfs_ks.block_class },
-		{ "nop_mnt_idmap",	(void **)&droid_lkm_devtmpfs_ks.nop_mnt_idmap },
+		{ "vfs_kern_mount",	(void **)&samspaces_devtmpfs_ks.vfs_kern_mount },
+		{ "register_filesystem", (void **)&samspaces_devtmpfs_ks.register_filesystem },
+		{ "unregister_filesystem", (void **)&samspaces_devtmpfs_ks.unregister_filesystem },
+		{ "reconfigure_single",	(void **)&samspaces_devtmpfs_ks.reconfigure_single },
+		{ "deactivate_locked_super", (void **)&samspaces_devtmpfs_ks.deactivate_locked_super },
+		{ "kern_unmount",	(void **)&samspaces_devtmpfs_ks.kern_unmount },
+		{ "shmem_init_fs_context", (void **)&samspaces_devtmpfs_ks.shmem_init_fs_context },
+		{ "kill_litter_super",	(void **)&samspaces_devtmpfs_ks.kill_litter_super },
+		{ "lookup_one_len",	(void **)&samspaces_devtmpfs_ks.lookup_one_len },
+		{ "dget_parent",	(void **)&samspaces_devtmpfs_ks.dget_parent },
+		{ "vfs_mknod",		(void **)&samspaces_devtmpfs_ks.vfs_mknod },
+		{ "vfs_mkdir",		(void **)&samspaces_devtmpfs_ks.vfs_mkdir },
+		{ "notify_change",	(void **)&samspaces_devtmpfs_ks.notify_change },
+		{ "vfs_unlink",		(void **)&samspaces_devtmpfs_ks.vfs_unlink },
+		{ "vfs_rmdir",		(void **)&samspaces_devtmpfs_ks.vfs_rmdir },
+		{ "vfs_getattr",	(void **)&samspaces_devtmpfs_ks.vfs_getattr },
+		{ "device_get_devnode",	(void **)&samspaces_devtmpfs_ks.device_get_devnode },
+		{ "block_class",	(void **)&samspaces_devtmpfs_ks.block_class },
+		{ "nop_mnt_idmap",	(void **)&samspaces_devtmpfs_ks.nop_mnt_idmap },
 	};
 	unsigned long devices_kset;
 	unsigned int i;
 
 	for (i = 0; i < ARRAY_SIZE(syms); i++) {
-		*syms[i].slot = (void *)droid_lkm_misc_sym(syms[i].name);
+		*syms[i].slot = (void *)samspaces_devtmpfs_sym(syms[i].name);
 		if (!*syms[i].slot) {
-			droid_lkm_misc_warn("devtmpfs: %s not found\n", syms[i].name);
-			droid_lkm_misc_report("devtmpfs", "unsupported", syms[i].name);
+			samspaces_devtmpfs_warn("devtmpfs: %s not found\n", syms[i].name);
+			samspaces_devtmpfs_report("devtmpfs", "unsupported", syms[i].name);
 			return -ENOENT;
 		}
 	}
 
 	/* devices_kset is a pointer, the lookup returns its address, no kset means no walk */
-	devices_kset = droid_lkm_misc_sym("devices_kset");
+	devices_kset = samspaces_devtmpfs_sym("devices_kset");
 	if (!devices_kset ||
-	    copy_from_kernel_nofault(&droid_lkm_devtmpfs_ks.devices_kset,
+	    copy_from_kernel_nofault(&samspaces_devtmpfs_ks.devices_kset,
 				     (const void *)devices_kset,
-				     sizeof(droid_lkm_devtmpfs_ks.devices_kset)) ||
-	    !droid_lkm_devtmpfs_ks.devices_kset) {
-		droid_lkm_misc_warn("devtmpfs: devices_kset unusable\n");
-		droid_lkm_misc_report("devtmpfs", "unsupported", "devices_kset");
+				     sizeof(samspaces_devtmpfs_ks.devices_kset)) ||
+	    !samspaces_devtmpfs_ks.devices_kset) {
+		samspaces_devtmpfs_warn("devtmpfs: devices_kset unusable\n");
+		samspaces_devtmpfs_report("devtmpfs", "unsupported", "devices_kset");
 		return -ENOENT;
 	}
 
 	return 0;
 }
 
-int droid_lkm_misc_devtmpfs_init(void)
+int samspaces_devtmpfs_fs_init(void)
 {
 	char opts[] = "mode=0755";
 	char detail[64];
 	int err;
 
-	err = droid_lkm_devtmpfs_resolve();
+	err = samspaces_devtmpfs_resolve();
 	if (err)
 		return err;
 
-	droid_lkm_devtmpfs_internal_type.init_fs_context =
-		droid_lkm_devtmpfs_ks.shmem_init_fs_context;
-	droid_lkm_devtmpfs_internal_type.kill_sb = droid_lkm_devtmpfs_ks.kill_litter_super;
+	samspaces_devtmpfs_internal_type.init_fs_context =
+		samspaces_devtmpfs_ks.shmem_init_fs_context;
+	samspaces_devtmpfs_internal_type.kill_sb = samspaces_devtmpfs_ks.kill_litter_super;
 
-	droid_lkm_devtmpfs_mnt = droid_lkm_devtmpfs_ks.vfs_kern_mount(
-		&droid_lkm_devtmpfs_internal_type, 0, "devtmpfs", opts);
-	if (IS_ERR(droid_lkm_devtmpfs_mnt)) {
-		err = PTR_ERR(droid_lkm_devtmpfs_mnt);
-		droid_lkm_devtmpfs_mnt = NULL;
-		droid_lkm_misc_err("devtmpfs: internal mount failed: %d\n", err);
-		droid_lkm_misc_report("devtmpfs", "unsupported", "internal mount failed");
+	samspaces_devtmpfs_mnt = samspaces_devtmpfs_ks.vfs_kern_mount(
+		&samspaces_devtmpfs_internal_type, 0, "devtmpfs", opts);
+	if (IS_ERR(samspaces_devtmpfs_mnt)) {
+		err = PTR_ERR(samspaces_devtmpfs_mnt);
+		samspaces_devtmpfs_mnt = NULL;
+		samspaces_devtmpfs_err("devtmpfs: internal mount failed: %d\n", err);
+		samspaces_devtmpfs_report("devtmpfs", "unsupported", "internal mount failed");
 		return err;
 	}
 
-	droid_lkm_devtmpfs_thread = kthread_run(droid_lkm_devtmpfs_thread_fn, NULL,
-						"ddevtmpfs");
-	if (IS_ERR(droid_lkm_devtmpfs_thread)) {
-		err = PTR_ERR(droid_lkm_devtmpfs_thread);
-		droid_lkm_devtmpfs_thread = NULL;
-		droid_lkm_misc_err("devtmpfs: no thread: %d\n", err);
-		droid_lkm_misc_report("devtmpfs", "unsupported", "no thread");
+	samspaces_devtmpfs_thread = kthread_run(samspaces_devtmpfs_thread_fn, NULL,
+						"sdevtmpfs");
+	if (IS_ERR(samspaces_devtmpfs_thread)) {
+		err = PTR_ERR(samspaces_devtmpfs_thread);
+		samspaces_devtmpfs_thread = NULL;
+		samspaces_devtmpfs_err("devtmpfs: no thread: %d\n", err);
+		samspaces_devtmpfs_report("devtmpfs", "unsupported", "no thread");
 		goto out_unmount;
 	}
 
-	err = ds_hook_install_guard(&droid_lkm_devtmpfs_add_hook, "device_add",
-				    "droid_lkm_devtmpfs_device_add",
+	err = ds_hook_install_guard(&samspaces_devtmpfs_add_hook, "device_add",
+				    "samspaces_devtmpfs_device_add",
 				    DS_HOOK_GUARD_CALLER,
-				    (void **)&droid_lkm_devtmpfs_add_orig);
+				    (void **)&samspaces_devtmpfs_add_orig);
 	if (err) {
-		droid_lkm_misc_warn("devtmpfs: hook device_add failed: %d\n", err);
-		droid_lkm_misc_report("devtmpfs", "unsupported", "device_add hook failed");
+		samspaces_devtmpfs_warn("devtmpfs: hook device_add failed: %d\n", err);
+		samspaces_devtmpfs_report("devtmpfs", "unsupported", "device_add hook failed");
 		goto out_stop;
 	}
 
-	err = ds_hook_install_guard(&droid_lkm_devtmpfs_del_hook, "device_del",
-				    "droid_lkm_devtmpfs_device_del",
+	err = ds_hook_install_guard(&samspaces_devtmpfs_del_hook, "device_del",
+				    "samspaces_devtmpfs_device_del",
 				    DS_HOOK_GUARD_CALLER,
-				    (void **)&droid_lkm_devtmpfs_del_orig);
+				    (void **)&samspaces_devtmpfs_del_orig);
 	if (err) {
-		droid_lkm_misc_warn("devtmpfs: hook device_del failed: %d\n", err);
-		droid_lkm_misc_report("devtmpfs", "unsupported", "device_del hook failed");
+		samspaces_devtmpfs_warn("devtmpfs: hook device_del failed: %d\n", err);
+		samspaces_devtmpfs_report("devtmpfs", "unsupported", "device_del hook failed");
 		goto out_unhook_add;
 	}
 
-	droid_lkm_devtmpfs_populate();
+	samspaces_devtmpfs_populate();
 
 	/* register after hooks + populate so mounts see the full tree immediately */
-	err = droid_lkm_devtmpfs_ks.register_filesystem(&droid_lkm_devtmpfs_type);
+	err = samspaces_devtmpfs_ks.register_filesystem(&samspaces_devtmpfs_type);
 	if (err) {
-		droid_lkm_misc_err("devtmpfs: register failed: %d\n", err);
-		droid_lkm_misc_report("devtmpfs", "unsupported", "register failed");
+		samspaces_devtmpfs_err("devtmpfs: register failed: %d\n", err);
+		samspaces_devtmpfs_report("devtmpfs", "unsupported", "register failed");
 		goto out_unhook_add;
 	}
-	droid_lkm_devtmpfs_registered = true;
+	samspaces_devtmpfs_registered = true;
 
 	scnprintf(detail, sizeof(detail), "%ld nodes, fs registered",
-		  atomic_long_read(&droid_lkm_devtmpfs_nodes));
-	droid_lkm_misc_report("devtmpfs", "ready", detail);
-	droid_lkm_misc_info("devtmpfs ready: %ld nodes\n",
-			    atomic_long_read(&droid_lkm_devtmpfs_nodes));
+		  atomic_long_read(&samspaces_devtmpfs_nodes));
+	samspaces_devtmpfs_report("devtmpfs", "ready", detail);
+	samspaces_devtmpfs_info("devtmpfs ready: %ld nodes\n",
+			    atomic_long_read(&samspaces_devtmpfs_nodes));
 
 	return 0;
 
 out_unhook_add:
-	droid_lkm_devtmpfs_unhook();
+	samspaces_devtmpfs_unhook();
 out_stop:
-	droid_lkm_devtmpfs_stop_thread();
+	samspaces_devtmpfs_stop_thread();
 out_unmount:
-	droid_lkm_devtmpfs_ks.kern_unmount(droid_lkm_devtmpfs_mnt);
-	droid_lkm_devtmpfs_mnt = NULL;
+	samspaces_devtmpfs_ks.kern_unmount(samspaces_devtmpfs_mnt);
+	samspaces_devtmpfs_mnt = NULL;
 	return err;
 }
 
-unsigned long droid_lkm_misc_devtmpfs_nodes_count(void)
+unsigned long samspaces_devtmpfs_nodes_count(void)
 {
-	long n = atomic_long_read(&droid_lkm_devtmpfs_nodes);
+	long n = atomic_long_read(&samspaces_devtmpfs_nodes);
 
 	return n > 0 ? (unsigned long)n : 0;
 }
 
-bool droid_lkm_misc_devtmpfs_is_ready(void)
+bool samspaces_devtmpfs_is_ready(void)
 {
-	return READ_ONCE(droid_lkm_devtmpfs_registered);
+	return READ_ONCE(samspaces_devtmpfs_registered);
 }
 
 /* drop the internal mount so the superblock can die and release the module ref */
-int droid_lkm_misc_devtmpfs_release(void)
+int samspaces_devtmpfs_release(void)
 {
-	mutex_lock(&droid_lkm_devtmpfs_lock);
+	mutex_lock(&samspaces_devtmpfs_lock);
 
-	if (!droid_lkm_devtmpfs_mnt && !droid_lkm_devtmpfs_registered) {
-		mutex_unlock(&droid_lkm_devtmpfs_lock);
-		droid_lkm_misc_report("devtmpfs", "released", "already released");
+	if (!samspaces_devtmpfs_mnt && !samspaces_devtmpfs_registered) {
+		mutex_unlock(&samspaces_devtmpfs_lock);
+		samspaces_devtmpfs_report("devtmpfs", "released", "already released");
 		return 0;
 	}
 
-	droid_lkm_devtmpfs_unhook();
-	droid_lkm_devtmpfs_stop_thread();
+	samspaces_devtmpfs_unhook();
+	samspaces_devtmpfs_stop_thread();
 
-	if (droid_lkm_devtmpfs_registered) {
-		droid_lkm_devtmpfs_ks.unregister_filesystem(&droid_lkm_devtmpfs_type);
-		droid_lkm_devtmpfs_registered = false;
+	if (samspaces_devtmpfs_registered) {
+		samspaces_devtmpfs_ks.unregister_filesystem(&samspaces_devtmpfs_type);
+		samspaces_devtmpfs_registered = false;
 	}
 
-	if (droid_lkm_devtmpfs_mnt) {
-		droid_lkm_devtmpfs_ks.kern_unmount(droid_lkm_devtmpfs_mnt);
-		droid_lkm_devtmpfs_mnt = NULL;
+	if (samspaces_devtmpfs_mnt) {
+		samspaces_devtmpfs_ks.kern_unmount(samspaces_devtmpfs_mnt);
+		samspaces_devtmpfs_mnt = NULL;
 	}
 
-	mutex_unlock(&droid_lkm_devtmpfs_lock);
+	mutex_unlock(&samspaces_devtmpfs_lock);
 
-	droid_lkm_misc_report("devtmpfs", "released", "internal mount dropped");
-	droid_lkm_misc_info("devtmpfs released\n");
+	samspaces_devtmpfs_report("devtmpfs", "released", "internal mount dropped");
+	samspaces_devtmpfs_info("devtmpfs released\n");
 
 	return 0;
 }
 
-void droid_lkm_misc_devtmpfs_exit(void)
+void samspaces_devtmpfs_fs_exit(void)
 {
 	int err;
 
-	mutex_lock(&droid_lkm_devtmpfs_lock);
+	mutex_lock(&samspaces_devtmpfs_lock);
 
-	droid_lkm_devtmpfs_unhook();
-	droid_lkm_devtmpfs_stop_thread();
+	samspaces_devtmpfs_unhook();
+	samspaces_devtmpfs_stop_thread();
 
-	if (droid_lkm_devtmpfs_registered) {
+	if (samspaces_devtmpfs_registered) {
 		/* reaching exit means no mount is left, this only reports a never registered type */
-		err = droid_lkm_devtmpfs_ks.unregister_filesystem(&droid_lkm_devtmpfs_type);
+		err = samspaces_devtmpfs_ks.unregister_filesystem(&samspaces_devtmpfs_type);
 		if (err)
-			droid_lkm_misc_warn("devtmpfs: unregister: %d\n", err);
-		droid_lkm_devtmpfs_registered = false;
+			samspaces_devtmpfs_warn("devtmpfs: unregister: %d\n", err);
+		samspaces_devtmpfs_registered = false;
 	}
 
-	if (droid_lkm_devtmpfs_mnt) {
-		droid_lkm_devtmpfs_ks.kern_unmount(droid_lkm_devtmpfs_mnt);
-		droid_lkm_devtmpfs_mnt = NULL;
+	if (samspaces_devtmpfs_mnt) {
+		samspaces_devtmpfs_ks.kern_unmount(samspaces_devtmpfs_mnt);
+		samspaces_devtmpfs_mnt = NULL;
 	}
 
-	mutex_unlock(&droid_lkm_devtmpfs_lock);
+	mutex_unlock(&samspaces_devtmpfs_lock);
 }

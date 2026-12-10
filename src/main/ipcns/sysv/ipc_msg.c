@@ -67,29 +67,29 @@
  * percpu_counter_init on 6.1.118. keeping the counters here means no kernel
  * struct offset is assumed anywhere in this file
  */
-struct droid_lkm_msg_acct {
+struct samspaces_lkm_msg_acct {
 	struct list_head list;
 	struct ipc_namespace *ns;
 	atomic64_t bytes;
 	atomic64_t hdrs;
 };
 
-static LIST_HEAD(droid_lkm_msg_acct_list);
-static DEFINE_MUTEX(droid_lkm_msg_acct_lock);
+static LIST_HEAD(samspaces_lkm_msg_acct_list);
+static DEFINE_MUTEX(samspaces_lkm_msg_acct_lock);
 
-static struct droid_lkm_msg_acct *droid_lkm_msg_acct_get(struct ipc_namespace *ns)
+static struct samspaces_lkm_msg_acct *samspaces_lkm_msg_acct_get(struct ipc_namespace *ns)
 {
-	struct droid_lkm_msg_acct *a;
+	struct samspaces_lkm_msg_acct *a;
 
-	list_for_each_entry(a, &droid_lkm_msg_acct_list, list)
+	list_for_each_entry(a, &samspaces_lkm_msg_acct_list, list)
 		if (a->ns == ns)
 			return a;
 	return NULL;
 }
 
-static int droid_lkm_msg_acct_init(struct ipc_namespace *ns)
+static int samspaces_lkm_msg_acct_init(struct ipc_namespace *ns)
 {
-	struct droid_lkm_msg_acct *a;
+	struct samspaces_lkm_msg_acct *a;
 
 	if (!ns)
 		return -EINVAL;
@@ -99,38 +99,38 @@ static int droid_lkm_msg_acct_init(struct ipc_namespace *ns)
 	a->ns = ns;
 	atomic64_set(&a->bytes, 0);
 	atomic64_set(&a->hdrs, 0);
-	mutex_lock(&droid_lkm_msg_acct_lock);
-	if (droid_lkm_msg_acct_get(ns)) {
-		mutex_unlock(&droid_lkm_msg_acct_lock);
+	mutex_lock(&samspaces_lkm_msg_acct_lock);
+	if (samspaces_lkm_msg_acct_get(ns)) {
+		mutex_unlock(&samspaces_lkm_msg_acct_lock);
 		kfree(a);
 		return 0;
 	}
-	list_add_rcu(&a->list, &droid_lkm_msg_acct_list);
-	mutex_unlock(&droid_lkm_msg_acct_lock);
+	list_add_rcu(&a->list, &samspaces_lkm_msg_acct_list);
+	mutex_unlock(&samspaces_lkm_msg_acct_lock);
 	return 0;
 }
 
-static void droid_lkm_msg_acct_exit(struct ipc_namespace *ns)
+static void samspaces_lkm_msg_acct_exit(struct ipc_namespace *ns)
 {
-	struct droid_lkm_msg_acct *a;
+	struct samspaces_lkm_msg_acct *a;
 
-	mutex_lock(&droid_lkm_msg_acct_lock);
-	a = droid_lkm_msg_acct_get(ns);
+	mutex_lock(&samspaces_lkm_msg_acct_lock);
+	a = samspaces_lkm_msg_acct_get(ns);
 	if (a) {
 		list_del_rcu(&a->list);
 		synchronize_rcu();
 		kfree(a);
 	}
-	mutex_unlock(&droid_lkm_msg_acct_lock);
+	mutex_unlock(&samspaces_lkm_msg_acct_lock);
 }
 
-static void droid_lkm_msg_acct_add(struct ipc_namespace *ns, long bytes, long hdrs)
+static void samspaces_lkm_msg_acct_add(struct ipc_namespace *ns, long bytes, long hdrs)
 {
-	struct droid_lkm_msg_acct *a;
+	struct samspaces_lkm_msg_acct *a;
 	unsigned long irq;
 
 	rcu_read_lock();
-	list_for_each_entry_rcu(a, &droid_lkm_msg_acct_list, list) {
+	list_for_each_entry_rcu(a, &samspaces_lkm_msg_acct_list, list) {
 		if (a->ns != ns)
 			continue;
 		local_irq_save(irq);
@@ -142,37 +142,37 @@ static void droid_lkm_msg_acct_add(struct ipc_namespace *ns, long bytes, long hd
 	rcu_read_unlock();
 }
 
-static void droid_lkm_msg_acct_bytes(struct ipc_namespace *ns, long bytes)
+static void samspaces_lkm_msg_acct_bytes(struct ipc_namespace *ns, long bytes)
 {
-	droid_lkm_msg_acct_add(ns, bytes, 0);
+	samspaces_lkm_msg_acct_add(ns, bytes, 0);
 }
 
-static void droid_lkm_msg_acct_hdrs(struct ipc_namespace *ns, long hdrs)
+static void samspaces_lkm_msg_acct_hdrs(struct ipc_namespace *ns, long hdrs)
 {
-	droid_lkm_msg_acct_add(ns, 0, hdrs);
+	samspaces_lkm_msg_acct_add(ns, 0, hdrs);
 }
 
-static long droid_lkm_msg_acct_read(struct ipc_namespace *ns, bool bytes)
+static long samspaces_lkm_msg_acct_read(struct ipc_namespace *ns, bool bytes)
 {
-	struct droid_lkm_msg_acct *a;
+	struct samspaces_lkm_msg_acct *a;
 	long v = 0;
 
 	rcu_read_lock();
-	a = droid_lkm_msg_acct_get(ns);
+	a = samspaces_lkm_msg_acct_get(ns);
 	if (a)
 		v = (long)atomic64_read(bytes ? &a->bytes : &a->hdrs);
 	rcu_read_unlock();
 	return v;
 }
 
-static long droid_lkm_msg_acct_bytes_read(struct ipc_namespace *ns)
+static long samspaces_lkm_msg_acct_bytes_read(struct ipc_namespace *ns)
 {
-	return droid_lkm_msg_acct_read(ns, true);
+	return samspaces_lkm_msg_acct_read(ns, true);
 }
 
-static long droid_lkm_msg_acct_hdrs_read(struct ipc_namespace *ns)
+static long samspaces_lkm_msg_acct_hdrs_read(struct ipc_namespace *ns)
 {
-	return droid_lkm_msg_acct_read(ns, false);
+	return samspaces_lkm_msg_acct_read(ns, false);
 }
 
 /* one msq_queue structure for each present queue on the system */
@@ -227,21 +227,21 @@ struct msg_sender {
 #define SEARCH_LESSEQUAL	4
 #define SEARCH_NUMBER		5
 
-#define msg_ids(ns)	(*droid_lkm_ipcns_ids((ns), IPC_MSG_IDS))
+#define msg_ids(ns)	(*samspaces_lkm_ipcns_ids((ns), IPC_MSG_IDS))
 
 /*
  * a direct member use fails to compile, ds_ipcns.h is the only way in
  */
-#define msg_ctlmax	droid_lkm_use_ipcns_field
-#define msg_ctlmnb	droid_lkm_use_ipcns_field
-#define msg_ctlmni	droid_lkm_use_ipcns_field
+#define msg_ctlmax	samspaces_lkm_use_ipcns_field
+#define msg_ctlmnb	samspaces_lkm_use_ipcns_field
+#define msg_ctlmni	samspaces_lkm_use_ipcns_field
 
-#define droid_lkm_msg_ctlmax(ns)                                               \
-	droid_lkm_ns_uint((ns), DROID_LKM_F_IPC_NS_MSG_CTLMAX)
-#define droid_lkm_msg_ctlmnb(ns)                                               \
-	droid_lkm_ns_uint((ns), DROID_LKM_F_IPC_NS_MSG_CTLMNB)
-#define droid_lkm_msg_ctlmni(ns)                                               \
-	droid_lkm_ns_uint((ns), DROID_LKM_F_IPC_NS_MSG_CTLMNI)
+#define samspaces_lkm_msg_ctlmax(ns)                                               \
+	samspaces_lkm_ns_uint((ns), SAMSPACES_LKM_F_IPC_NS_MSG_CTLMAX)
+#define samspaces_lkm_msg_ctlmnb(ns)                                               \
+	samspaces_lkm_ns_uint((ns), SAMSPACES_LKM_F_IPC_NS_MSG_CTLMNB)
+#define samspaces_lkm_msg_ctlmni(ns)                                               \
+	samspaces_lkm_ns_uint((ns), SAMSPACES_LKM_F_IPC_NS_MSG_CTLMNI)
 
 static inline struct msg_queue *msq_obtain_object(struct ipc_namespace *ns, int id)
 {
@@ -309,14 +309,14 @@ static int newque(struct ipc_namespace *ns, struct ipc_params *params)
 	msq->q_stime = msq->q_rtime = 0;
 	msq->q_ctime = ktime_get_real_seconds();
 	msq->q_cbytes = msq->q_qnum = 0;
-	msq->q_qbytes = droid_lkm_msg_ctlmnb(ns);
+	msq->q_qbytes = samspaces_lkm_msg_ctlmnb(ns);
 	msq->q_lspid = msq->q_lrpid = NULL;
 	INIT_LIST_HEAD(&msq->q_messages);
 	INIT_LIST_HEAD(&msq->q_receivers);
 	INIT_LIST_HEAD(&msq->q_senders);
 
 	/* ipc_addid() locks msq upon success. */
-	retval = ipc_addid(&msg_ids(ns), &msq->q_perm, droid_lkm_msg_ctlmni(ns));
+	retval = ipc_addid(&msg_ids(ns), &msq->q_perm, samspaces_lkm_msg_ctlmni(ns));
 	if (retval < 0) {
 		ipc_rcu_putref(&msq->q_perm, msg_rcu_free);
 		return retval;
@@ -430,10 +430,10 @@ static void freeque(struct ipc_namespace *ns, struct kern_ipc_perm *ipcp)
 	rcu_read_unlock();
 
 	list_for_each_entry_safe(msg, t, &msq->q_messages, m_list) {
-		droid_lkm_msg_acct_hdrs(ns, -1);
+		samspaces_lkm_msg_acct_hdrs(ns, -1);
 		free_msg(msg);
 	}
-	droid_lkm_msg_acct_bytes(ns, -(long)msq->q_cbytes);
+	samspaces_lkm_msg_acct_bytes(ns, -(long)msq->q_cbytes);
 	ipc_update_pid(&msq->q_lspid, NULL);
 	ipc_update_pid(&msq->q_lrpid, NULL);
 	ipc_rcu_putref(&msq->q_perm, msg_rcu_free);
@@ -448,7 +448,7 @@ long ksys_msgget(key_t key, int msgflg)
 	};
 	struct ipc_params msg_params;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
 	msg_params.key = key;
 	msg_params.flg = msgflg;
@@ -575,7 +575,7 @@ static int msgctl_down(struct ipc_namespace *ns, int msqid, int cmd,
 	{
 		DEFINE_WAKE_Q(wake_q);
 
-		if (msg_qbytes > droid_lkm_msg_ctlmnb(ns) &&
+		if (msg_qbytes > samspaces_lkm_msg_ctlmnb(ns) &&
 		    !capable(CAP_SYS_RESOURCE)) {
 			err = -EPERM;
 			goto out_unlock1;
@@ -634,9 +634,9 @@ static int msgctl_info(struct ipc_namespace *ns, int msqid,
 		return err;
 
 	memset(msginfo, 0, sizeof(*msginfo));
-	msginfo->msgmni = droid_lkm_msg_ctlmni(ns);
-	msginfo->msgmax = droid_lkm_msg_ctlmax(ns);
-	msginfo->msgmnb = droid_lkm_msg_ctlmnb(ns);
+	msginfo->msgmni = samspaces_lkm_msg_ctlmni(ns);
+	msginfo->msgmax = samspaces_lkm_msg_ctlmax(ns);
+	msginfo->msgmnb = samspaces_lkm_msg_ctlmnb(ns);
 	msginfo->msgssz = MSGSSZ;
 	/*
 	 * MSGSEG is a ternary whose rejected arm does not fit unsigned short, and
@@ -650,9 +650,9 @@ static int msgctl_info(struct ipc_namespace *ns, int msqid,
 	max_idx = ipc_get_maxidx(&msg_ids(ns));
 	up_read(&msg_ids(ns).rwsem);
 	if (cmd == MSG_INFO) {
-		msginfo->msgmap = min_t(int, droid_lkm_msg_acct_hdrs_read(ns),
+		msginfo->msgmap = min_t(int, samspaces_lkm_msg_acct_hdrs_read(ns),
 				     INT_MAX);
-		msginfo->msgtql = min_t(int, droid_lkm_msg_acct_bytes_read(ns),
+		msginfo->msgtql = min_t(int, samspaces_lkm_msg_acct_bytes_read(ns),
 				     INT_MAX);
 	} else {
 		msginfo->msgmap = MSGMAP;
@@ -750,7 +750,7 @@ static long ksys_msgctl(int msqid, int cmd, struct msqid_ds __user *buf, int ver
 	if (msqid < 0 || cmd < 0)
 		return -EINVAL;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
 	switch (cmd) {
 	case IPC_INFO:
@@ -882,7 +882,7 @@ static long compat_ksys_msgctl(int msqid, int cmd, void __user *uptr, int versio
 	int err;
 	struct msqid64_ds msqid64;
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
 	if (msqid < 0 || cmd < 0)
 		return -EINVAL;
@@ -1001,9 +1001,9 @@ static long do_msgsnd(int msqid, long mtype, void __user *mtext,
 	struct ipc_namespace *ns;
 	DEFINE_WAKE_Q(wake_q);
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
-	if (msgsz > (long)droid_lkm_msg_ctlmax(ns) || (long) msgsz < 0 ||
+	if (msgsz > (long)samspaces_lkm_msg_ctlmax(ns) || (long) msgsz < 0 ||
 	    msqid < 0)
 		return -EINVAL;
 	if (mtype < 1)
@@ -1089,8 +1089,8 @@ static long do_msgsnd(int msqid, long mtype, void __user *mtext,
 		list_add_tail(&msg->m_list, &msq->q_messages);
 		msq->q_cbytes += msgsz;
 		msq->q_qnum++;
-		droid_lkm_msg_acct_bytes(ns, msgsz);
-		droid_lkm_msg_acct_hdrs(ns, 1);
+		samspaces_lkm_msg_acct_bytes(ns, msgsz);
+		samspaces_lkm_msg_acct_hdrs(ns, 1);
 	}
 
 	err = 0;
@@ -1252,7 +1252,7 @@ static long do_msgrcv(int msqid, void __user *buf, size_t bufsz, long msgtyp, in
 	struct msg_msg *msg, *copy = NULL;
 	DEFINE_WAKE_Q(wake_q);
 
-	ns = droid_lkm_ipcns_current();
+	ns = samspaces_lkm_ipcns_current();
 
 	if (msqid < 0 || (long) bufsz < 0)
 		return -EINVAL;
@@ -1261,7 +1261,7 @@ static long do_msgrcv(int msqid, void __user *buf, size_t bufsz, long msgtyp, in
 		if ((msgflg & MSG_EXCEPT) || !(msgflg & IPC_NOWAIT))
 			return -EINVAL;
 		copy = prepare_copy(buf, min_t(size_t, bufsz,
-					   droid_lkm_msg_ctlmax(ns)));
+					   samspaces_lkm_msg_ctlmax(ns)));
 		if (IS_ERR(copy))
 			return PTR_ERR(copy);
 	}
@@ -1314,8 +1314,8 @@ static long do_msgrcv(int msqid, void __user *buf, size_t bufsz, long msgtyp, in
 			msq->q_rtime = ktime_get_real_seconds();
 			ipc_update_pid(&msq->q_lrpid, task_tgid(current));
 			msq->q_cbytes -= msg->m_ts;
-			droid_lkm_msg_acct_bytes(ns, -(long)msg->m_ts);
-			droid_lkm_msg_acct_hdrs(ns, -1);
+			samspaces_lkm_msg_acct_bytes(ns, -(long)msg->m_ts);
+			samspaces_lkm_msg_acct_hdrs(ns, -1);
 			ss_wakeup(msq, &wake_q, false);
 
 			goto out_unlock0;
@@ -1456,11 +1456,11 @@ int msg_init_ns(struct ipc_namespace *ns)
 {
 	int ret;
 
-	droid_lkm_msg_ctlmax(ns) = MSGMAX;
-	droid_lkm_msg_ctlmnb(ns) = MSGMNB;
-	droid_lkm_msg_ctlmni(ns) = MSGMNI;
+	samspaces_lkm_msg_ctlmax(ns) = MSGMAX;
+	samspaces_lkm_msg_ctlmnb(ns) = MSGMNB;
+	samspaces_lkm_msg_ctlmni(ns) = MSGMNI;
 
-	ret = droid_lkm_msg_acct_init(ns);
+	ret = samspaces_lkm_msg_acct_init(ns);
 	if (ret)
 		return ret;
 	ipc_init_ids(&msg_ids(ns));

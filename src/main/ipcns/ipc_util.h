@@ -243,7 +243,7 @@ static inline int sem_check_semmni(struct ipc_namespace *ns) {
 	 * Check semmni range [0, ipc_mni]
 	 * semmni is the last element of sem_ctls[4] array
 	 */
-	int semmni = droid_lkm_ns_int_ptr(ns, DROID_LKM_F_IPC_NS_SEM_CTLS)[3];
+	int semmni = samspaces_lkm_ns_int_ptr(ns, SAMSPACES_LKM_F_IPC_NS_SEM_CTLS)[3];
 
 	return (semmni < 0 || semmni > ipc_mni) ? -ERANGE : 0;
 }

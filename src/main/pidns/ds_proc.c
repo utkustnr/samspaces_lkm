@@ -21,30 +21,30 @@
 #include "ds_hook.h"
 #include "ds.h"
 
-DROID_LKM_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+SAMSPACES_LKM_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
 #include "ds_ipcns.h"
 #include "ds_pidns.h"
 #include "ds_proc.h"
 #include "ds_nsops.h"
 #include "proc_inode.h"
 
-static struct inode_operations *droid_lkm_ns_dir_iops;
-static const struct inode_operations *droid_lkm_ns_link_iops;
-static const struct dentry_operations *droid_lkm_pid_dop;
-static struct ds_hook droid_lkm_nsdir_hook;
-static bool droid_lkm_proc_pinned;
-static struct dentry *(*droid_lkm_orig_ns_lookup)(struct inode *dir,
+static struct inode_operations *samspaces_lkm_ns_dir_iops;
+static const struct inode_operations *samspaces_lkm_ns_link_iops;
+static const struct dentry_operations *samspaces_lkm_pid_dop;
+static struct ds_hook samspaces_lkm_nsdir_hook;
+static bool samspaces_lkm_proc_pinned;
+static struct dentry *(*samspaces_lkm_orig_ns_lookup)(struct inode *dir,
 					   struct dentry *dentry,
 					   unsigned int flags);
-static struct inode *(*droid_lkm_proc_pid_make_inode)(struct super_block *sb,
+static struct inode *(*samspaces_lkm_proc_pid_make_inode)(struct super_block *sb,
 					       struct task_struct *task,
 					       umode_t mode);
 
-static const struct proc_ns_operations *droid_lkm_host_pid_ops;
-static const struct proc_ns_operations *droid_lkm_host_pidfc_ops;
-static const struct proc_ns_operations *droid_lkm_host_ipc_ops;
+static const struct proc_ns_operations *samspaces_lkm_host_pid_ops;
+static const struct proc_ns_operations *samspaces_lkm_host_pidfc_ops;
+static const struct proc_ns_operations *samspaces_lkm_host_ipc_ops;
 
-static __nocfi noinline struct dentry *droid_lkm_ns_instantiate(struct dentry *dentry,
+static __nocfi noinline struct dentry *samspaces_lkm_ns_instantiate(struct dentry *dentry,
 					struct task_struct *task,
 					const struct proc_ns_operations *ops)
 {
@@ -54,52 +54,52 @@ static __nocfi noinline struct dentry *droid_lkm_ns_instantiate(struct dentry *d
 	if (!ops)
 		return ERR_PTR(-ENOENT);
 
-	inode = droid_lkm_proc_pid_make_inode(dentry->d_sb, task, S_IFLNK | S_IRWXUGO);
+	inode = samspaces_lkm_proc_pid_make_inode(dentry->d_sb, task, S_IFLNK | S_IRWXUGO);
 	if (!inode)
 		return ERR_PTR(-ENOENT);
 
 	ei = PROC_I(inode);
-	inode->i_op = droid_lkm_ns_link_iops;
+	inode->i_op = samspaces_lkm_ns_link_iops;
 	ei->ns_ops = ops;
 
-	if (droid_lkm_pid_dop)
-		d_set_d_op(dentry, droid_lkm_pid_dop);
+	if (samspaces_lkm_pid_dop)
+		d_set_d_op(dentry, samspaces_lkm_pid_dop);
 
 	return d_splice_alias(inode, dentry);
 }
 
-enum droid_lkm_ns_kind {
-	DROID_LKM_NS_NONE = 0,
-	DROID_LKM_NS_PID,
-	DROID_LKM_NS_PID_FOR_CHILDREN,
-	DROID_LKM_NS_IPC,
+enum samspaces_lkm_ns_kind {
+	SAMSPACES_LKM_NS_NONE = 0,
+	SAMSPACES_LKM_NS_PID,
+	SAMSPACES_LKM_NS_PID_FOR_CHILDREN,
+	SAMSPACES_LKM_NS_IPC,
 };
 
-static enum droid_lkm_ns_kind droid_lkm_ns_name_kind(const char *name, unsigned int len)
+static enum samspaces_lkm_ns_kind samspaces_lkm_ns_name_kind(const char *name, unsigned int len)
 {
 	if (len == 3 && !memcmp(name, "pid", 3))
-		return DROID_LKM_NS_PID;
+		return SAMSPACES_LKM_NS_PID;
 	if (len == 16 && !memcmp(name, "pid_for_children", 16))
-		return DROID_LKM_NS_PID_FOR_CHILDREN;
+		return SAMSPACES_LKM_NS_PID_FOR_CHILDREN;
 	if (len == 3 && !memcmp(name, "ipc", 3))
-		return DROID_LKM_NS_IPC;
-	return DROID_LKM_NS_NONE;
+		return SAMSPACES_LKM_NS_IPC;
+	return SAMSPACES_LKM_NS_NONE;
 }
 
-static __nocfi noinline struct dentry *droid_lkm_ns_lookup(struct inode *dir, struct dentry *dentry,
+static __nocfi noinline struct dentry *samspaces_lkm_ns_lookup(struct inode *dir, struct dentry *dentry,
 				   unsigned int flags)
 {
-	enum droid_lkm_ns_kind kind;
+	enum samspaces_lkm_ns_kind kind;
 	struct task_struct *task;
 	struct dentry *res;
 
-	res = ds_hook_call_orig(&droid_lkm_nsdir_hook, droid_lkm_orig_ns_lookup)(
+	res = ds_hook_call_orig(&samspaces_lkm_nsdir_hook, samspaces_lkm_orig_ns_lookup)(
 		dir, dentry, flags);
-	ds_hook_leave(&droid_lkm_nsdir_hook);
+	ds_hook_leave(&samspaces_lkm_nsdir_hook);
 	if (!IS_ERR(res) || PTR_ERR(res) != -ENOENT)
 		return res;
 
-	kind = droid_lkm_ns_name_kind(dentry->d_name.name, dentry->d_name.len);
+	kind = samspaces_lkm_ns_name_kind(dentry->d_name.name, dentry->d_name.len);
 	if (!kind)
 		return res;
 
@@ -107,56 +107,56 @@ static __nocfi noinline struct dentry *droid_lkm_ns_lookup(struct inode *dir, st
 	if (!task)
 		return ERR_PTR(-ENOENT);
 
-	droid_lkm_dbg("proc ns lookup: %s[%d] name=%.*s kind=%d\n",
-	       droid_lkm_task_comm(task), droid_lkm_task_pid(task),
+	samspaces_lkm_dbg("proc ns lookup: %s[%d] name=%.*s kind=%d\n",
+	       samspaces_lkm_task_comm(task), samspaces_lkm_task_pid(task),
 	       (int)dentry->d_name.len, dentry->d_name.name, (int)kind);
 
-	if (kind == DROID_LKM_NS_IPC) {
-		res = droid_lkm_ns_instantiate(dentry, task,
-					droid_lkm_ipcns_task_is_host(task)
-						? droid_lkm_host_ipc_ops
-						: &droid_lkm_ipcns_ops);
+	if (kind == SAMSPACES_LKM_NS_IPC) {
+		res = samspaces_lkm_ns_instantiate(dentry, task,
+					samspaces_lkm_ipcns_task_is_host(task)
+						? samspaces_lkm_host_ipc_ops
+						: &samspaces_lkm_ipcns_ops);
 	} else {
 		struct pid_namespace *ns;
 
-		ns = (kind == DROID_LKM_NS_PID_FOR_CHILDREN)
-			     ? droid_lkm_pidns_task_for_children(task)
+		ns = (kind == SAMSPACES_LKM_NS_PID_FOR_CHILDREN)
+			     ? samspaces_lkm_pidns_task_for_children(task)
 			     : task_active_pid_ns(task);
 
-		if (droid_lkm_pidns_is_ours(ns))
-			res = droid_lkm_ns_instantiate(
+		if (samspaces_lkm_pidns_is_ours(ns))
+			res = samspaces_lkm_ns_instantiate(
 				dentry, task,
-				(kind == DROID_LKM_NS_PID_FOR_CHILDREN)
-					? &droid_lkm_pidns_for_children_ops
-					: &droid_lkm_pidns_ops);
+				(kind == SAMSPACES_LKM_NS_PID_FOR_CHILDREN)
+					? &samspaces_lkm_pidns_for_children_ops
+					: &samspaces_lkm_pidns_ops);
 		else
-			res = droid_lkm_ns_instantiate(
+			res = samspaces_lkm_ns_instantiate(
 				dentry, task,
-				(kind == DROID_LKM_NS_PID_FOR_CHILDREN)
-					? droid_lkm_host_pidfc_ops
-					: droid_lkm_host_pid_ops);
+				(kind == SAMSPACES_LKM_NS_PID_FOR_CHILDREN)
+					? samspaces_lkm_host_pidfc_ops
+					: samspaces_lkm_host_pid_ops);
 	}
 
 	put_task_struct(task);
 	return res;
 }
 
-static int droid_lkm_proc_steal_ns_link_iops(void)
+static int samspaces_lkm_proc_steal_ns_link_iops(void)
 {
 	struct path path;
 	int ret;
 
 	ret = kern_path("/proc/self/ns/mnt", 0, &path);
 	if (ret) {
-		droid_lkm_err("cannot open /proc/self/ns/mnt: %d\n", ret);
+		samspaces_lkm_err("cannot open /proc/self/ns/mnt: %d\n", ret);
 		return ret;
 	}
 
-	droid_lkm_ns_link_iops = d_inode(path.dentry)->i_op;
+	samspaces_lkm_ns_link_iops = d_inode(path.dentry)->i_op;
 	path_put(&path);
 
-	if (!droid_lkm_ns_link_iops || !droid_lkm_ns_link_iops->get_link) {
-		droid_lkm_err("unexpected ns link inode ops\n");
+	if (!samspaces_lkm_ns_link_iops || !samspaces_lkm_ns_link_iops->get_link) {
+		samspaces_lkm_err("unexpected ns link inode ops\n");
 		return -ENODATA;
 	}
 
@@ -164,42 +164,42 @@ static int droid_lkm_proc_steal_ns_link_iops(void)
 }
 
 // pid/ipc entries use the fake ns, host entries share init identity
-int droid_lkm_proc_init(void)
+int samspaces_lkm_proc_init(void)
 {
 	int ret;
 
-	droid_lkm_ns_dir_iops =
-		(struct inode_operations *)droid_lkm_sym("proc_ns_dir_inode_operations");
-	droid_lkm_pid_dop =
-		(const struct dentry_operations *)droid_lkm_sym("pid_dentry_operations");
-	droid_lkm_proc_pid_make_inode =
-		(typeof(droid_lkm_proc_pid_make_inode))droid_lkm_sym("proc_pid_make_inode");
+	samspaces_lkm_ns_dir_iops =
+		(struct inode_operations *)samspaces_lkm_sym("proc_ns_dir_inode_operations");
+	samspaces_lkm_pid_dop =
+		(const struct dentry_operations *)samspaces_lkm_sym("pid_dentry_operations");
+	samspaces_lkm_proc_pid_make_inode =
+		(typeof(samspaces_lkm_proc_pid_make_inode))samspaces_lkm_sym("proc_pid_make_inode");
 
-	if (!droid_lkm_ns_dir_iops || !droid_lkm_proc_pid_make_inode) {
-		droid_lkm_err("proc symbols missing\n");
+	if (!samspaces_lkm_ns_dir_iops || !samspaces_lkm_proc_pid_make_inode) {
+		samspaces_lkm_err("proc symbols missing\n");
 		return -ENODATA;
 	}
 
-	ret = droid_lkm_ns_ops_host_init();
+	ret = samspaces_lkm_ns_ops_host_init();
 	if (ret) {
-		droid_lkm_err("cannot build host pid ns placeholder: %d\n", ret);
+		samspaces_lkm_err("cannot build host pid ns placeholder: %d\n", ret);
 		return ret;
 	}
-	droid_lkm_host_pid_ops = droid_lkm_ns_ops_host_pid();
-	droid_lkm_host_pidfc_ops = droid_lkm_ns_ops_host_pid_for_children();
-	droid_lkm_host_ipc_ops = &droid_lkm_ipcns_ops;
-	if (!droid_lkm_host_pid_ops || !droid_lkm_host_pidfc_ops || !droid_lkm_host_ipc_ops) {
-		droid_lkm_err("host ns ops missing\n");
+	samspaces_lkm_host_pid_ops = samspaces_lkm_ns_ops_host_pid();
+	samspaces_lkm_host_pidfc_ops = samspaces_lkm_ns_ops_host_pid_for_children();
+	samspaces_lkm_host_ipc_ops = &samspaces_lkm_ipcns_ops;
+	if (!samspaces_lkm_host_pid_ops || !samspaces_lkm_host_pidfc_ops || !samspaces_lkm_host_ipc_ops) {
+		samspaces_lkm_err("host ns ops missing\n");
 		return -ENODATA;
 	}
 
-	ret = droid_lkm_proc_steal_ns_link_iops();
+	ret = samspaces_lkm_proc_steal_ns_link_iops();
 	if (ret)
 		return ret;
 
-	droid_lkm_orig_ns_lookup = droid_lkm_ns_dir_iops->lookup;
-	if (!droid_lkm_orig_ns_lookup) {
-		droid_lkm_err("proc_ns_dir_inode_operations.lookup is NULL\n");
+	samspaces_lkm_orig_ns_lookup = samspaces_lkm_ns_dir_iops->lookup;
+	if (!samspaces_lkm_orig_ns_lookup) {
+		samspaces_lkm_err("proc_ns_dir_inode_operations.lookup is NULL\n");
 		return -ENODATA;
 	}
 
@@ -207,55 +207,55 @@ int droid_lkm_proc_init(void)
 	 * the field in the const table first, which leaves the function's bytes
 	 * alone. a page that refuses the write falls through to the entry routes
 	 */
-	ret = ds_hook_install_slot(&droid_lkm_nsdir_hook,
-				   (void **)&droid_lkm_ns_dir_iops->lookup,
-				   droid_lkm_ns_lookup, "proc_ns_dir_lookup",
-				   "droid_lkm_ns_lookup",
-				   (void **)&droid_lkm_orig_ns_lookup);
+	ret = ds_hook_install_slot(&samspaces_lkm_nsdir_hook,
+				   (void **)&samspaces_lkm_ns_dir_iops->lookup,
+				   samspaces_lkm_ns_lookup, "proc_ns_dir_lookup",
+				   "samspaces_lkm_ns_lookup",
+				   (void **)&samspaces_lkm_orig_ns_lookup);
 	if (ret) {
-		droid_lkm_warn("proc ns hook: no route took it (%d), /proc/<pid>/ns/{pid,ipc} stay absent\n",
+		samspaces_lkm_warn("proc ns hook: no route took it (%d), /proc/<pid>/ns/{pid,ipc} stay absent\n",
 			       ret);
-		droid_lkm_orig_ns_lookup = NULL;
-		droid_lkm_pidns_sysctl_init();
+		samspaces_lkm_orig_ns_lookup = NULL;
+		samspaces_lkm_pidns_sysctl_init();
 		return 0;
 	}
 
-	droid_lkm_info("proc ns lookup hooked on the %s route (orig=0x%016lx)\n",
-		ds_hook_route_name(droid_lkm_nsdir_hook.route),
-		(unsigned long)droid_lkm_orig_ns_lookup);
+	samspaces_lkm_info("proc ns lookup hooked on the %s route (orig=0x%016lx)\n",
+		ds_hook_route_name(samspaces_lkm_nsdir_hook.route),
+		(unsigned long)samspaces_lkm_orig_ns_lookup);
 
 	if (!try_module_get(THIS_MODULE)) {
-		droid_lkm_err("cannot pin module for the ns hook\n");
-		ds_hook_remove(&droid_lkm_nsdir_hook);
-		droid_lkm_orig_ns_lookup = NULL;
+		samspaces_lkm_err("cannot pin module for the ns hook\n");
+		ds_hook_remove(&samspaces_lkm_nsdir_hook);
+		samspaces_lkm_orig_ns_lookup = NULL;
 		return -EBUSY;
 	}
-	droid_lkm_proc_pinned = true;
-	droid_lkm_dbg("ns hook is permanent: module pinned (rmmod -> -EBUSY)\n");
+	samspaces_lkm_proc_pinned = true;
+	samspaces_lkm_dbg("ns hook is permanent: module pinned (rmmod -> -EBUSY)\n");
 
 	/*
 	 * ns_last_pid needs the sysctl helpers the ipc side resolves, and this
-	 * runs after droid_lkm_ipcns_init()
+	 * runs after samspaces_lkm_ipcns_init()
 	 */
-	droid_lkm_pidns_sysctl_init();
+	samspaces_lkm_pidns_sysctl_init();
 	return 0;
 }
 
-bool droid_lkm_proc_ready(void)
+bool samspaces_lkm_proc_ready(void)
 {
-	return droid_lkm_nsdir_hook.live;
+	return samspaces_lkm_nsdir_hook.live;
 }
 
-void droid_lkm_proc_exit(void)
+void samspaces_lkm_proc_exit(void)
 {
-	droid_lkm_pidns_sysctl_exit();
+	samspaces_lkm_pidns_sysctl_exit();
 
-	if (droid_lkm_nsdir_hook.live) {
-		ds_hook_remove(&droid_lkm_nsdir_hook);
-		droid_lkm_orig_ns_lookup = NULL;
+	if (samspaces_lkm_nsdir_hook.live) {
+		ds_hook_remove(&samspaces_lkm_nsdir_hook);
+		samspaces_lkm_orig_ns_lookup = NULL;
 	}
-	if (droid_lkm_proc_pinned) {
-		droid_lkm_proc_pinned = false;
+	if (samspaces_lkm_proc_pinned) {
+		samspaces_lkm_proc_pinned = false;
 		module_put(THIS_MODULE);
 	}
 }

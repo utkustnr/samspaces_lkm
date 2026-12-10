@@ -17,7 +17,7 @@
 #include "ds_hook.h"
 #include "hk_api.h"
 
-#define DS_HOOK_TAG "droid_lkm/hook"
+#define DS_HOOK_TAG "samspaces/hook"
 
 #define ds_hook_info(fmt, ...) pr_info("[I] [" DS_HOOK_TAG "] " fmt, ##__VA_ARGS__)
 #define ds_hook_warn(fmt, ...) pr_warn("[W] [" DS_HOOK_TAG "] " fmt, ##__VA_ARGS__)

@@ -53,8 +53,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: droid_lkm-${{ matrix.target.kmi }}
+          name: samspaces_lkm-${{ matrix.target.kmi }}
           path: |
-            out/${{ matrix.target.kmi }}/droid_lkm.ko
-            out/${{ matrix.target.kmi }}/droid_lkm_misc.ko
+            out/${{ matrix.target.kmi }}/samspaces_lkm.ko
+            out/${{ matrix.target.kmi }}/samspaces_devtmpfs.ko
           if-no-files-found: warn

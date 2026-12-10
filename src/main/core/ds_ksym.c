@@ -16,63 +16,63 @@
 #include "ds_shapes.h"
 #include "ds_ksym.h"
 
-struct droid_lkm_ksym droid_lkm_ks = { };
-int *droid_lkm_ks_sysctl_overcommit_memory;
-rwlock_t *droid_lkm_ks_tasklist_lock;
-const struct proc_ns_operations *droid_lkm_ks_ipcns_operations;
+struct samspaces_lkm_ksym samspaces_lkm_ks = { };
+int *samspaces_lkm_ks_sysctl_overcommit_memory;
+rwlock_t *samspaces_lkm_ks_tasklist_lock;
+const struct proc_ns_operations *samspaces_lkm_ks_ipcns_operations;
 
 /*
  * the module's kernel symbol table, handed to the compat layer at load. the
  * engine is shared with the other modules, this list is what makes it main's
  */
-static const struct ds_compat_sym droid_lkm_syms[] = {
-#define DROID_LKM_SYM_ENTRY(field, name) { name, (void **)&droid_lkm_ks.field },
-	DROID_LKM_SYM_LIST(DROID_LKM_SYM_ENTRY)
-#undef DROID_LKM_SYM_ENTRY
-	{ "sysctl_overcommit_memory", (void **)&droid_lkm_ks_sysctl_overcommit_memory },
-	{ "tasklist_lock", (void **)&droid_lkm_ks_tasklist_lock },
-	{ "ipcns_operations", (void **)&droid_lkm_ks_ipcns_operations },
+static const struct ds_compat_sym samspaces_lkm_syms[] = {
+#define SAMSPACES_LKM_SYM_ENTRY(field, name) { name, (void **)&samspaces_lkm_ks.field },
+	SAMSPACES_LKM_SYM_LIST(SAMSPACES_LKM_SYM_ENTRY)
+#undef SAMSPACES_LKM_SYM_ENTRY
+	{ "sysctl_overcommit_memory", (void **)&samspaces_lkm_ks_sysctl_overcommit_memory },
+	{ "tasklist_lock", (void **)&samspaces_lkm_ks_tasklist_lock },
+	{ "ipcns_operations", (void **)&samspaces_lkm_ks_ipcns_operations },
 };
 
-struct user_namespace *droid_lkm_get_user_ns(struct user_namespace *ns)
+struct user_namespace *samspaces_lkm_get_user_ns(struct user_namespace *ns)
 {
 #ifdef CONFIG_USER_NS
 	return get_user_ns(ns);
 #else
-	return droid_lkm_ks.init_user_ns;
+	return samspaces_lkm_ks.init_user_ns;
 #endif
 }
 
-struct user_namespace *droid_lkm_current_user_ns(void)
+struct user_namespace *samspaces_lkm_current_user_ns(void)
 {
 #ifdef CONFIG_USER_NS
-	return droid_lkm_task_cred(current)->user_ns;
+	return samspaces_lkm_task_cred(current)->user_ns;
 #else
-	return droid_lkm_ks.init_user_ns;
+	return samspaces_lkm_ks.init_user_ns;
 #endif
 }
 
-__nocfi noinline int droid_lkm_ksym_init(void)
+__nocfi noinline int samspaces_lkm_ksym_init(void)
 {
-	ds_compat_bind(droid_lkm_syms, ARRAY_SIZE(droid_lkm_syms));
+	ds_compat_bind(samspaces_lkm_syms, ARRAY_SIZE(samspaces_lkm_syms));
 
-	overflowgid = droid_lkm_ks.overflowgid_addr ?
-		      *droid_lkm_ks.overflowgid_addr : DEFAULT_OVERFLOWGID;
+	overflowgid = samspaces_lkm_ks.overflowgid_addr ?
+		      *samspaces_lkm_ks.overflowgid_addr : DEFAULT_OVERFLOWGID;
 
-	if (droid_lkm_verbose) {
+	if (samspaces_lkm_verbose) {
 		unsigned long raw_text = kallrecon_klp("_text");
 
-		droid_lkm_dbg("ksym raw: klnum=%u klp=%px _text=0x%lx in_mod=%d _stext=0x%lx _end=0x%lx table=0x%lx/0x%lx\n",
+		samspaces_lkm_dbg("ksym raw: klnum=%u klp=%px _text=0x%lx in_mod=%d _stext=0x%lx _end=0x%lx table=0x%lx/0x%lx\n",
 			      klnum_val, kallrecon_klp, raw_text,
 			      within_module(raw_text, THIS_MODULE),
 			      kallrecon_klp("_stext"), kallrecon_klp("_end"),
-			      droid_lkm_ks.text_start, droid_lkm_ks.text_end);
+			      samspaces_lkm_ks.text_start, samspaces_lkm_ks.text_end);
 	}
 
-	if (!droid_lkm_ks.proc_alloc_inum || !droid_lkm_ks.proc_free_inum ||
-	    !droid_lkm_ks.disable_pid_allocation || !droid_lkm_ks.group_send_sig_info ||
-	    !droid_lkm_ks.kernel_wait4) {
-		droid_lkm_err("required thunks unresolved\n");
+	if (!samspaces_lkm_ks.proc_alloc_inum || !samspaces_lkm_ks.proc_free_inum ||
+	    !samspaces_lkm_ks.disable_pid_allocation || !samspaces_lkm_ks.group_send_sig_info ||
+	    !samspaces_lkm_ks.kernel_wait4) {
+		samspaces_lkm_err("required thunks unresolved\n");
 		return -ENODATA;
 	}
 
@@ -88,17 +88,17 @@ __nocfi noinline int droid_lkm_ksym_init(void)
  * image page translated by vmalloc_to_pfn, which cannot walk a block mapping and
  * returns an unrelated pfn. refuse the inline hooks here instead
  */
-bool droid_lkm_text_patch_ready(void)
+bool samspaces_lkm_text_patch_ready(void)
 {
 	const struct {
 		unsigned long addr;
 		const char *name;
 	} need[] = {
-		{ droid_lkm_ks.text_start, "_text" },
-		{ droid_lkm_ks.text_end, "_end" },
-		{ droid_lkm_ks.kimage_voffset, "kimage_voffset" },
-		{ droid_lkm_ks.vmalloc_to_pfn, "vmalloc_to_pfn" },
-		{ droid_lkm_ks.set_fixmap, "__set_fixmap" },
+		{ samspaces_lkm_ks.text_start, "_text" },
+		{ samspaces_lkm_ks.text_end, "_end" },
+		{ samspaces_lkm_ks.kimage_voffset, "kimage_voffset" },
+		{ samspaces_lkm_ks.vmalloc_to_pfn, "vmalloc_to_pfn" },
+		{ samspaces_lkm_ks.set_fixmap, "__set_fixmap" },
 	};
 	int i;
 	int n = 0;
@@ -109,7 +109,7 @@ bool droid_lkm_text_patch_ready(void)
 	if (!n)
 		return true;
 
-	droid_lkm_warn("text patch path is missing, function hooks take the kprobe route:");
+	samspaces_lkm_warn("text patch path is missing, function hooks take the kprobe route:");
 	for (i = 0; i < ARRAY_SIZE(need); i++)
 		if (!need[i].addr)
 			pr_cont(" %s", need[i].name);

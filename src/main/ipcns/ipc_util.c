@@ -75,9 +75,9 @@
 
 /* pde_data() arrived in 6.1, the older branches spell the accessor PDE_DATA() */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
-#define droid_lkm_pde_data(inode)	pde_data(inode)
+#define samspaces_lkm_pde_data(inode)	pde_data(inode)
 #else
-#define droid_lkm_pde_data(inode)	PDE_DATA(inode)
+#define samspaces_lkm_pde_data(inode)	PDE_DATA(inode)
 #endif
 
 struct ipc_proc_iface {
@@ -102,40 +102,40 @@ struct ipc_proc_iface {
 static struct {
 	const char *path;
 	struct proc_dir_entry *pde;
-} droid_lkm_ipc_proc_slots[] = {
+} samspaces_lkm_ipc_proc_slots[] = {
 	{ .path = "sysvipc/msg" },
 	{ .path = "sysvipc/sem" },
 	{ .path = "sysvipc/shm" },
 };
 
 
-static struct proc_dir_entry *droid_lkm_sysvipc_dir;
+static struct proc_dir_entry *samspaces_lkm_sysvipc_dir;
 
-void droid_lkm_ipc_proc_exit(void)
+void samspaces_lkm_ipc_proc_exit(void)
 {
 	int i;
 
-	for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_proc_slots); i++) {
-		if (!droid_lkm_ipc_proc_slots[i].pde)
+	for (i = 0; i < ARRAY_SIZE(samspaces_lkm_ipc_proc_slots); i++) {
+		if (!samspaces_lkm_ipc_proc_slots[i].pde)
 			continue;
-		proc_remove(droid_lkm_ipc_proc_slots[i].pde);
-		droid_lkm_ipc_proc_slots[i].pde = NULL;
+		proc_remove(samspaces_lkm_ipc_proc_slots[i].pde);
+		samspaces_lkm_ipc_proc_slots[i].pde = NULL;
 	}
 
-	if (droid_lkm_sysvipc_dir) {
-		proc_remove(droid_lkm_sysvipc_dir);
-		droid_lkm_sysvipc_dir = NULL;
+	if (samspaces_lkm_sysvipc_dir) {
+		proc_remove(samspaces_lkm_sysvipc_dir);
+		samspaces_lkm_sysvipc_dir = NULL;
 	}
 }
 #else
-void droid_lkm_ipc_proc_exit(void) {}
+void samspaces_lkm_ipc_proc_exit(void) {}
 #endif
 
 static int ipc_init(void)
 {
 #ifdef CONFIG_PROC_FS
 	
-	droid_lkm_sysvipc_dir = proc_mkdir("sysvipc", NULL);
+	samspaces_lkm_sysvipc_dir = proc_mkdir("sysvipc", NULL);
 #endif
 	sem_init();
 	msg_init();
@@ -144,7 +144,7 @@ static int ipc_init(void)
 	return 0;
 }
 
-int droid_lkm_ipc_util_init(void)
+int samspaces_lkm_ipc_util_init(void)
 {
 	return ipc_init();
 }
@@ -192,11 +192,11 @@ void ipc_init_proc_interface(const char *path, const char *header,
 	struct ipc_proc_iface *iface;
 	int i;
 
-	for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_proc_slots); i++) {
-		if (!strcmp(droid_lkm_ipc_proc_slots[i].path, path))
+	for (i = 0; i < ARRAY_SIZE(samspaces_lkm_ipc_proc_slots); i++) {
+		if (!strcmp(samspaces_lkm_ipc_proc_slots[i].path, path))
 			break;
 	}
-	if (i < ARRAY_SIZE(droid_lkm_ipc_proc_slots) && droid_lkm_ipc_proc_slots[i].pde)
+	if (i < ARRAY_SIZE(samspaces_lkm_ipc_proc_slots) && samspaces_lkm_ipc_proc_slots[i].pde)
 		return;
 
 	iface = kmalloc(sizeof(*iface), GFP_KERNEL);
@@ -217,8 +217,8 @@ void ipc_init_proc_interface(const char *path, const char *header,
 		return;
 	}
 
-	if (i < ARRAY_SIZE(droid_lkm_ipc_proc_slots))
-		droid_lkm_ipc_proc_slots[i].pde = pde;
+	if (i < ARRAY_SIZE(samspaces_lkm_ipc_proc_slots))
+		samspaces_lkm_ipc_proc_slots[i].pde = pde;
 }
 #endif
 
@@ -611,7 +611,7 @@ int ipcperms(struct ipc_namespace *ns, struct kern_ipc_perm *ipcp, short flag)
 		granted_mode >>= 3;
 	/* is there some bit set in requested_mode but not in granted_mode? */
 	if ((requested_mode & ~granted_mode & 0007) &&
-	    !ns_capable(droid_lkm_ipcns_user_ns(ns), CAP_IPC_OWNER))
+	    !ns_capable(samspaces_lkm_ipcns_user_ns(ns), CAP_IPC_OWNER))
 		return -1;
 
 	return security_ipc_permission(ipcp, flag);
@@ -633,10 +633,10 @@ int ipcperms(struct ipc_namespace *ns, struct kern_ipc_perm *ipcp, short flag)
 void kernel_to_ipc64_perm(struct kern_ipc_perm *in, struct ipc64_perm *out)
 {
 	out->key	= in->key;
-	out->uid	= from_kuid_munged(droid_lkm_current_user_ns(), in->uid);
-	out->gid	= from_kgid_munged(droid_lkm_current_user_ns(), in->gid);
-	out->cuid	= from_kuid_munged(droid_lkm_current_user_ns(), in->cuid);
-	out->cgid	= from_kgid_munged(droid_lkm_current_user_ns(), in->cgid);
+	out->uid	= from_kuid_munged(samspaces_lkm_current_user_ns(), in->uid);
+	out->gid	= from_kgid_munged(samspaces_lkm_current_user_ns(), in->gid);
+	out->cuid	= from_kuid_munged(samspaces_lkm_current_user_ns(), in->cuid);
+	out->cgid	= from_kgid_munged(samspaces_lkm_current_user_ns(), in->cgid);
 	out->mode	= in->mode;
 	out->seq	= in->seq;
 }
@@ -732,8 +732,8 @@ int ipcget(struct ipc_namespace *ns, struct ipc_ids *ids,
  */
 int ipc_update_perm(struct ipc64_perm *in, struct kern_ipc_perm *out)
 {
-	kuid_t uid = make_kuid(droid_lkm_current_user_ns(), in->uid);
-	kgid_t gid = make_kgid(droid_lkm_current_user_ns(), in->gid);
+	kuid_t uid = make_kuid(samspaces_lkm_current_user_ns(), in->uid);
+	kgid_t gid = make_kgid(samspaces_lkm_current_user_ns(), in->gid);
 	if (!uid_valid(uid) || !gid_valid(gid))
 		return -EINVAL;
 
@@ -786,7 +786,7 @@ struct kern_ipc_perm *ipcctl_obtain_check(struct ipc_namespace *ns,
 
 	euid = current_euid();
 	if (uid_eq(euid, ipcp->cuid) || uid_eq(euid, ipcp->uid)  ||
-	    ns_capable(droid_lkm_ipcns_user_ns(ns), CAP_SYS_ADMIN))
+	    ns_capable(samspaces_lkm_ipcns_user_ns(ns), CAP_SYS_ADMIN))
 		return ipcp; /* successful lookup */
 err:
 	return ERR_PTR(err);
@@ -874,7 +874,7 @@ static void *sysvipc_proc_next(struct seq_file *s, void *it, loff_t *pos)
 
 	/* Next -> search for *pos+1 */
 	(*pos)++;
-	return sysvipc_find_ipc(droid_lkm_ipcns_ids(iter->ns, iface->ids),
+	return sysvipc_find_ipc(samspaces_lkm_ipcns_ids(iter->ns, iface->ids),
 				pos);
 }
 
@@ -888,7 +888,7 @@ static void *sysvipc_proc_start(struct seq_file *s, loff_t *pos)
 	struct ipc_proc_iface *iface = iter->iface;
 	struct ipc_ids *ids;
 
-	ids = droid_lkm_ipcns_ids(iter->ns, iface->ids);
+	ids = samspaces_lkm_ipcns_ids(iter->ns, iface->ids);
 
 	/*
 	 * Take the lock - this will be released by the corresponding
@@ -919,7 +919,7 @@ static void sysvipc_proc_stop(struct seq_file *s, void *it)
 	if (ipc && ipc != SEQ_START_TOKEN)
 		ipc_unlock(ipc);
 
-	ids = droid_lkm_ipcns_ids(iter->ns, iface->ids);
+	ids = samspaces_lkm_ipcns_ids(iter->ns, iface->ids);
 	/* Release the lock we took in start() */
 	up_read(&ids->rwsem);
 }
@@ -952,8 +952,8 @@ static int sysvipc_proc_open(struct inode *inode, struct file *file)
 	if (!iter)
 		return -ENOMEM;
 
-	iter->iface = droid_lkm_pde_data(inode);
-	iter->ns    = get_ipc_ns(droid_lkm_ipcns_current());
+	iter->iface = samspaces_lkm_pde_data(inode);
+	iter->ns    = get_ipc_ns(samspaces_lkm_ipcns_current());
 	iter->pid_ns = get_pid_ns(task_active_pid_ns(current));
 
 	return 0;

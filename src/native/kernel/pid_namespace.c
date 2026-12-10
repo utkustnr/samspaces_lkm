@@ -29,18 +29,18 @@
 #include "native_compat.h"
 #include "compat/pid_namespace.h"
 
-extern rwlock_t *droid_lkm_ks_tasklist_lock;
-int droid_native_ns_alloc_inum(struct ns_common *ns);
-void droid_native_ns_free_inum(struct ns_common *ns);
-void droid_native_disable_pid_allocation(struct pid_namespace *ns);
-int droid_native_group_send_sig_info(int sig, struct kernel_siginfo *info,
+extern rwlock_t *samspaces_lkm_ks_tasklist_lock;
+int samspaces_native_ns_alloc_inum(struct ns_common *ns);
+void samspaces_native_ns_free_inum(struct ns_common *ns);
+void samspaces_native_disable_pid_allocation(struct pid_namespace *ns);
+int samspaces_native_group_send_sig_info(int sig, struct kernel_siginfo *info,
 				     struct task_struct *p, enum pid_type type);
-long droid_native_kernel_wait4(pid_t upid, int __user *stat_addr, int options,
+long samspaces_native_kernel_wait4(pid_t upid, int __user *stat_addr, int options,
 			       struct rusage __user *ru);
-void droid_native_do_exit(long code);
-struct ucounts *droid_native_inc_ucount(struct user_namespace *ns, kuid_t uid,
+void samspaces_native_do_exit(long code);
+struct ucounts *samspaces_native_inc_ucount(struct user_namespace *ns, kuid_t uid,
 				       enum ucount_type type);
-struct user_namespace *droid_native_get_user_ns(struct user_namespace *ns);
+struct user_namespace *samspaces_native_get_user_ns(struct user_namespace *ns);
 
 static DEFINE_MUTEX(pid_caches_mutex);
 static struct kmem_cache *pid_ns_cachep;
@@ -78,14 +78,14 @@ static struct kmem_cache *create_pid_cachep(unsigned int level)
 
 static struct ucounts *inc_pid_namespaces(struct user_namespace *ns)
 {
-	return droid_native_inc_ucount(ns, current_euid(),
+	return samspaces_native_inc_ucount(ns, current_euid(),
 				       UCOUNT_PID_NAMESPACES);
 }
 
 static void dec_pid_namespaces(struct ucounts *ucounts)
 {
 	if (ucounts)
-		droid_native_dec_ucount(ucounts, UCOUNT_PID_NAMESPACES);
+		samspaces_native_dec_ucount(ucounts, UCOUNT_PID_NAMESPACES);
 }
 
 static struct pid_namespace *create_pid_namespace(struct user_namespace *user_ns,
@@ -118,26 +118,26 @@ static struct pid_namespace *create_pid_namespace(struct user_namespace *user_ns
 	if (ns->pid_cachep == NULL)
 		goto out_free_idr;
 
-	err = droid_native_pidns_common_init(ns);
+	err = samspaces_native_pidns_common_init(ns);
 	if (err)
 		goto out_free_idr;
 
-	droid_native_pidns_ref_init(ns);
+	samspaces_native_pidns_ref_init(ns);
 	ns->level = level;
-	ns->parent = droid_native_pid_namespace_get(parent_pid_ns);
-	ns->user_ns = droid_native_get_user_ns(user_ns);
+	ns->parent = samspaces_native_pid_namespace_get(parent_pid_ns);
+	ns->user_ns = samspaces_native_get_user_ns(user_ns);
 	ns->ucounts = ucounts;
 	ns->pid_allocated = PIDNS_ADDING;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
 	ns->pid_max = PID_MAX_LIMIT;
-	err = droid_native_pidns_sysctl_register(ns);
+	err = samspaces_native_pidns_sysctl_register(ns);
 	if (err)
 		goto out_free_inum;
 #endif
-	droid_native_pidns_memfd_init(ns, parent_pid_ns);
-	droid_native_pidns_work_init(ns);
+	samspaces_native_pidns_memfd_init(ns, parent_pid_ns);
+	samspaces_native_pidns_work_init(ns);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
-	err = droid_native_pidns_tree_add(ns);
+	err = samspaces_native_pidns_tree_add(ns);
 	if (err)
 		goto out_unregister;
 #endif
@@ -145,9 +145,9 @@ static struct pid_namespace *create_pid_namespace(struct user_namespace *user_ns
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
 out_unregister:
-	droid_native_pidns_sysctl_unregister(ns);
+	samspaces_native_pidns_sysctl_unregister(ns);
 out_free_inum:
-	droid_native_pidns_common_free(ns);
+	samspaces_native_pidns_common_free(ns);
 #endif
 out_free_idr:
 	idr_destroy(&ns->idr);
@@ -159,54 +159,54 @@ out:
 }
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
-void droid_native_pidns_destroy_work(struct work_struct *work)
+void samspaces_native_pidns_destroy_work(struct work_struct *work)
 {
 	struct pid_namespace *ns = container_of(work, struct pid_namespace, work);
 
-	droid_native_pid_namespace_destroy(ns);
+	samspaces_native_pid_namespace_destroy(ns);
 }
 #endif
 
-struct pid_namespace *copy_pid_ns(droid_native_ns_flags_t flags,
+struct pid_namespace *copy_pid_ns(samspaces_native_ns_flags_t flags,
 	struct user_namespace *user_ns, struct pid_namespace *old_ns)
 {
-	if (droid_native_pidns_runtime_supported())
-		return droid_native_real_copy_pid_ns(flags, user_ns, old_ns);
+	if (samspaces_native_pidns_runtime_supported())
+		return samspaces_native_real_copy_pid_ns(flags, user_ns, old_ns);
 	if (!(flags & CLONE_NEWPID))
-		return droid_native_pid_namespace_get(old_ns);
+		return samspaces_native_pid_namespace_get(old_ns);
 	if (task_active_pid_ns(current) != old_ns)
 		return ERR_PTR(-EINVAL);
 	return create_pid_namespace(user_ns, old_ns);
 }
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 15, 0)
-void droid_native_pidns_kref_release(struct kref *kref)
+void samspaces_native_pidns_kref_release(struct kref *kref)
 {
 	struct pid_namespace *ns = container_of(kref, struct pid_namespace, kref);
 
-	droid_native_pid_namespace_destroy(ns);
+	samspaces_native_pid_namespace_destroy(ns);
 }
 #endif
 
 void put_pid_ns(struct pid_namespace *ns)
 {
-	if (droid_native_pidns_runtime_supported()) {
+	if (samspaces_native_pidns_runtime_supported()) {
 		if (ns && ns != &init_pid_ns)
-			droid_native_real_put_pid_ns(ns);
+			samspaces_native_real_put_pid_ns(ns);
 		return;
 	}
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
 	if (ns && ns != &init_pid_ns &&
-	    droid_native_pid_namespace_put_ref(ns))
+	    samspaces_native_pid_namespace_put_ref(ns))
 		schedule_work(&ns->work);
 #else
 	struct pid_namespace *parent;
 
 	while (ns != &init_pid_ns) {
 		parent = ns->parent;
-		if (!droid_native_pid_namespace_put_ref(ns))
+		if (!samspaces_native_pid_namespace_put_ref(ns))
 			break;
-		droid_native_pid_namespace_destroy(ns);
+		samspaces_native_pid_namespace_destroy(ns);
 		ns = parent;
 	}
 #endif
@@ -222,7 +222,7 @@ void zap_pid_ns_processes(struct pid_namespace *pid_ns)
 	struct pid *pid;
 
 	/* Don't allow any more processes into the pid namespace */
-	droid_native_disable_pid_allocation(pid_ns);
+	samspaces_native_disable_pid_allocation(pid_ns);
 
 	/*
 	 * Ignore SIGCHLD causing any terminated children to autoreap.
@@ -247,14 +247,14 @@ void zap_pid_ns_processes(struct pid_namespace *pid_ns)
 	 *
 	 */
 	rcu_read_lock();
-	read_lock(droid_lkm_ks_tasklist_lock);
+	read_lock(samspaces_lkm_ks_tasklist_lock);
 	nr = 2;
 	idr_for_each_entry_continue(&pid_ns->idr, pid, nr) {
 		task = pid_task(pid, PIDTYPE_PID);
 		if (task && !__fatal_signal_pending(task))
-			droid_native_group_send_sig_info(SIGKILL, SEND_SIG_PRIV, task, PIDTYPE_MAX);
+			samspaces_native_group_send_sig_info(SIGKILL, SEND_SIG_PRIV, task, PIDTYPE_MAX);
 	}
-	read_unlock(droid_lkm_ks_tasklist_lock);
+	read_unlock(samspaces_lkm_ks_tasklist_lock);
 	rcu_read_unlock();
 
 	/*
@@ -265,7 +265,7 @@ void zap_pid_ns_processes(struct pid_namespace *pid_ns)
 	do {
 		clear_thread_flag(TIF_SIGPENDING);
 		clear_thread_flag(TIF_NOTIFY_SIGNAL);
-		rc = droid_native_kernel_wait4(-1, NULL, __WALL, NULL);
+		rc = samspaces_native_kernel_wait4(-1, NULL, __WALL, NULL);
 	} while (rc != -ECHILD);
 
 	/*
@@ -359,11 +359,11 @@ int reboot_pid_ns(struct pid_namespace *pid_ns, int cmd)
 		return -EINVAL;
 	}
 
-	read_lock(droid_lkm_ks_tasklist_lock);
+	read_lock(samspaces_lkm_ks_tasklist_lock);
 	send_sig(SIGKILL, pid_ns->child_reaper, 1);
-	read_unlock(droid_lkm_ks_tasklist_lock);
+	read_unlock(samspaces_lkm_ks_tasklist_lock);
 
-	droid_native_do_exit(0);
+	samspaces_native_do_exit(0);
 
 	/* Not reached */
 	return 0;
@@ -376,7 +376,7 @@ static struct ns_common *pidns_get(struct task_struct *task)
 	rcu_read_lock();
 	ns = task_active_pid_ns(task);
 	if (ns)
-		droid_native_pid_namespace_get(ns);
+		samspaces_native_pid_namespace_get(ns);
 	rcu_read_unlock();
 
 	return ns ? &ns->ns : NULL;
@@ -389,17 +389,17 @@ static struct ns_common *pidns_for_children_get(struct task_struct *task)
 	task_lock(task);
 	if (task->nsproxy) {
 		ns = task->nsproxy->pid_ns_for_children;
-		droid_native_pid_namespace_get(ns);
+		samspaces_native_pid_namespace_get(ns);
 	}
 	task_unlock(task);
 
 	if (ns) {
-		read_lock(droid_lkm_ks_tasklist_lock);
+		read_lock(samspaces_lkm_ks_tasklist_lock);
 		if (!ns->child_reaper) {
 			put_pid_ns(ns);
 			ns = NULL;
 		}
-		read_unlock(droid_lkm_ks_tasklist_lock);
+		read_unlock(samspaces_lkm_ks_tasklist_lock);
 	}
 
 	return ns ? &ns->ns : NULL;
@@ -407,14 +407,14 @@ static struct ns_common *pidns_for_children_get(struct task_struct *task)
 
 static void pidns_put(struct ns_common *ns)
 {
-	put_pid_ns(droid_native_to_pid_ns(ns));
+	put_pid_ns(samspaces_native_to_pid_ns(ns));
 }
 
 static int pidns_install(struct nsset *nsset, struct ns_common *ns)
 {
 	struct nsproxy *nsproxy = nsset->nsproxy;
 	struct pid_namespace *active = task_active_pid_ns(current);
-	struct pid_namespace *ancestor, *new = droid_native_to_pid_ns(ns);
+	struct pid_namespace *ancestor, *new = samspaces_native_to_pid_ns(ns);
 
 	if (!ns_capable(new->user_ns, CAP_SYS_ADMIN) ||
 	    !ns_capable(nsset->cred->user_ns, CAP_SYS_ADMIN))
@@ -438,7 +438,7 @@ static int pidns_install(struct nsset *nsset, struct ns_common *ns)
 		return -EINVAL;
 
 	put_pid_ns(nsproxy->pid_ns_for_children);
-	nsproxy->pid_ns_for_children = droid_native_pid_namespace_get(new);
+	nsproxy->pid_ns_for_children = samspaces_native_pid_namespace_get(new);
 	return 0;
 }
 
@@ -448,7 +448,7 @@ static struct ns_common *pidns_get_parent(struct ns_common *ns)
 	struct pid_namespace *pid_ns, *p;
 
 	/* See if the parent is in the current namespace */
-	pid_ns = p = droid_native_to_pid_ns(ns)->parent;
+	pid_ns = p = samspaces_native_to_pid_ns(ns)->parent;
 	for (;;) {
 		if (!p)
 			return ERR_PTR(-EPERM);
@@ -457,17 +457,17 @@ static struct ns_common *pidns_get_parent(struct ns_common *ns)
 		p = p->parent;
 	}
 
-	return &droid_native_pid_namespace_get(pid_ns)->ns;
+	return &samspaces_native_pid_namespace_get(pid_ns)->ns;
 }
 
 static struct user_namespace *pidns_owner(struct ns_common *ns)
 {
-	return droid_native_to_pid_ns(ns)->user_ns;
+	return samspaces_native_to_pid_ns(ns)->user_ns;
 }
 
 const struct proc_ns_operations pidns_operations = {
 	.name		= "pid",
-	DROID_NATIVE_PIDNS_TYPE
+	SAMSPACES_NATIVE_PIDNS_TYPE
 	.get		= pidns_get,
 	.put		= pidns_put,
 	.install	= pidns_install,
@@ -478,7 +478,7 @@ const struct proc_ns_operations pidns_operations = {
 const struct proc_ns_operations pidns_for_children_operations = {
 	.name		= "pid_for_children",
 	.real_ns_name	= "pid",
-	DROID_NATIVE_PIDNS_TYPE
+	SAMSPACES_NATIVE_PIDNS_TYPE
 	.get		= pidns_for_children_get,
 	.put		= pidns_put,
 	.install	= pidns_install,
@@ -486,10 +486,10 @@ const struct proc_ns_operations pidns_for_children_operations = {
 	.get_parent	= pidns_get_parent,
 };
 
-int droid_native_pidns_init(void)
+int samspaces_native_pidns_init(void)
 {
-	(void)droid_native_pidns_runtime_supported();
-	pid_ns_cachep = kmem_cache_create("droid_native_pid_namespace",
+	(void)samspaces_native_pidns_runtime_supported();
+	pid_ns_cachep = kmem_cache_create("samspaces_native_pid_namespace",
 					 sizeof(struct pid_namespace), 0,
 					 SLAB_ACCOUNT, NULL);
 	if (!pid_ns_cachep)
@@ -498,20 +498,20 @@ int droid_native_pidns_init(void)
 	return 0;
 }
 
-void droid_native_pidns_exit(void)
+void samspaces_native_pidns_exit(void)
 {
 }
 
-struct pid_namespace *droid_native_create_pid_namespace(
+struct pid_namespace *samspaces_native_create_pid_namespace(
 	struct user_namespace *user_ns, struct pid_namespace *parent)
 {
-	if (droid_native_pidns_runtime_supported())
-		return droid_native_real_copy_pid_ns(CLONE_NEWPID, user_ns,
+	if (samspaces_native_pidns_runtime_supported())
+		return samspaces_native_real_copy_pid_ns(CLONE_NEWPID, user_ns,
 						     parent);
 	return create_pid_namespace(user_ns, parent);
 }
 
-struct pid_namespace *droid_native_get_pid_ns(struct pid_namespace *ns)
+struct pid_namespace *samspaces_native_get_pid_ns(struct pid_namespace *ns)
 {
-	return droid_native_pid_namespace_get(ns);
+	return samspaces_native_pid_namespace_get(ns);
 }
