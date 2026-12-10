@@ -169,7 +169,9 @@ export async function setAutoBoot(enable: boolean): Promise<void> {
     mockBackend.setAuto(enable);
     return;
   }
-  const op = enable ? ': > "$DATA/auto"' : 'rm -f "$DATA/auto"';
+  const op = enable
+    ? 'mkdir -p "$DATA" && : > "$DATA/auto" || exit 1'
+    : 'rm -f "$DATA/auto" || exit 1';
   const msg = enable ? '[ctl] auto enabled' : '[ctl] auto disabled';
   await runRootShell([op, appendLogShell(msg)].join('\n'));
 }
@@ -179,7 +181,9 @@ export async function clearBootBlock(): Promise<void> {
     mockBackend.unblock();
     return;
   }
-  await runRootShell(['rm -f "$DATA/blocked" "$DATA/insmod"', appendLogShell('[ctl] block cleared')].join('\n'));
+  await runRootShell(
+    ['rm -f "$DATA/blocked" "$DATA/insmod" || exit 1', appendLogShell('[ctl] block cleared')].join('\n')
+  );
 }
 
 export async function saveConfigText(configText: string): Promise<void> {
@@ -194,7 +198,7 @@ export async function saveConfigText(configText: string): Promise<void> {
       'TMP="$DATA/config.conf.tmp.$$"',
       `printf '%s\\n' ${quoted} > "$TMP"`,
       'grep -q "^modules=" "$TMP" 2>/dev/null || { rm -f "$TMP"; echo "invalid config missing modules" >&2; exit 1; }',
-      'chmod 0644 "$TMP" && mv -f "$TMP" "$DATA/config.conf"',
+      'chmod 0644 "$TMP" && mv -f "$TMP" "$DATA/config.conf" || { rm -f "$TMP"; exit 1; }',
       appendLogShell('[ctl] config saved')
     ].join('\n')
   );
@@ -231,8 +235,8 @@ export async function unloadDevtmpfs(): Promise<void> {
   await runRootShell(
     [
       'if ! grep -q "^samspaces_devtmpfs " /proc/modules 2>/dev/null; then exit 0; fi',
-      'if [ -w /sys/module/samspaces_devtmpfs/parameters/release ]; then echo 1 > /sys/module/samspaces_devtmpfs/parameters/release; fi',
-      'rmmod samspaces_devtmpfs',
+      'if [ -w /sys/module/samspaces_devtmpfs/parameters/release ]; then echo 1 > /sys/module/samspaces_devtmpfs/parameters/release || exit 1; fi',
+      'rmmod samspaces_devtmpfs || exit 1',
       appendLogShell('[ctl] samspaces_devtmpfs unloaded')
     ].join('\n')
   );

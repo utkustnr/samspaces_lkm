@@ -66,8 +66,8 @@
 #include "ds_hook.h"
 #include "devtmpfs.h"
 
-__nocfi noinline int samspaces_devtmpfs_device_add(struct device *dev);
-__nocfi noinline void samspaces_devtmpfs_device_del(struct device *dev);
+SAMSPACES_DEVTMPFS_ENTRY __nocfi noinline int samspaces_devtmpfs_device_add(struct device *dev);
+SAMSPACES_DEVTMPFS_ENTRY __nocfi noinline void samspaces_devtmpfs_device_del(struct device *dev);
 
 struct samspaces_devtmpfs_ksym {
 	struct vfsmount *(*vfs_kern_mount)(struct file_system_type *type, int flags,
@@ -590,7 +590,7 @@ static void samspaces_devtmpfs_populate(void)
 	kfree(devs);
 }
 
-__nocfi noinline int samspaces_devtmpfs_device_add(struct device *dev)
+SAMSPACES_DEVTMPFS_ENTRY __nocfi noinline int samspaces_devtmpfs_device_add(struct device *dev)
 {
 	int (*orig)(struct device *);
 	int ret;
@@ -605,7 +605,7 @@ __nocfi noinline int samspaces_devtmpfs_device_add(struct device *dev)
 	return ret;
 }
 
-__nocfi noinline void samspaces_devtmpfs_device_del(struct device *dev)
+SAMSPACES_DEVTMPFS_ENTRY __nocfi noinline void samspaces_devtmpfs_device_del(struct device *dev)
 {
 	void (*orig)(struct device *);
 
@@ -759,11 +759,16 @@ int samspaces_devtmpfs_fs_init(void)
 	/* register after hooks + populate so mounts see the full tree immediately */
 	err = samspaces_devtmpfs_ks.register_filesystem(&samspaces_devtmpfs_type);
 	if (err) {
-		samspaces_devtmpfs_err("devtmpfs: register failed: %d\n", err);
-		samspaces_devtmpfs_report("devtmpfs", "unsupported", "register failed");
+		if (err == -EBUSY) {
+			samspaces_devtmpfs_warn("devtmpfs: already registered by kernel\n");
+			samspaces_devtmpfs_report("devtmpfs", "unsupported", "already in kernel");
+		} else {
+			samspaces_devtmpfs_err("devtmpfs: register failed: %d\n", err);
+			samspaces_devtmpfs_report("devtmpfs", "unsupported", "register failed");
+		}
 		goto out_unhook_add;
 	}
-	samspaces_devtmpfs_registered = true;
+	WRITE_ONCE(samspaces_devtmpfs_registered, true);
 
 	scnprintf(detail, sizeof(detail), "%ld nodes, fs registered",
 		  atomic_long_read(&samspaces_devtmpfs_nodes));
@@ -811,7 +816,7 @@ int samspaces_devtmpfs_release(void)
 
 	if (samspaces_devtmpfs_registered) {
 		samspaces_devtmpfs_ks.unregister_filesystem(&samspaces_devtmpfs_type);
-		samspaces_devtmpfs_registered = false;
+		WRITE_ONCE(samspaces_devtmpfs_registered, false);
 	}
 
 	if (samspaces_devtmpfs_mnt) {
@@ -841,7 +846,7 @@ void samspaces_devtmpfs_fs_exit(void)
 		err = samspaces_devtmpfs_ks.unregister_filesystem(&samspaces_devtmpfs_type);
 		if (err)
 			samspaces_devtmpfs_warn("devtmpfs: unregister: %d\n", err);
-		samspaces_devtmpfs_registered = false;
+		WRITE_ONCE(samspaces_devtmpfs_registered, false);
 	}
 
 	if (samspaces_devtmpfs_mnt) {

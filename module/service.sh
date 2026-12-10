@@ -28,14 +28,17 @@ detect_modules() {
     local f name
 
     for f in "$MODDIR"/bin/*/samspaces_lkm.ko; do
-        [ -f "$f" ] && mods="samspaces_lkm"
+        [ -f "$f" ] || continue
+        mods="samspaces_lkm"
         break
     done
     for f in "$MODDIR"/bin/*/*.ko; do
         [ -f "$f" ] || continue
         name=${f##*/}
         name=${name%.ko}
-        [ "$name" = "samspaces_lkm" ] && continue
+        case " $mods " in
+            *" $name "*) continue ;;
+        esac
         mods="${mods:+$mods }$name"
     done
     printf '%s\n' "$mods"
@@ -137,6 +140,11 @@ install_with_conf() {
     for m in $(conf_get modules "$cfg"); do
         if is_loaded "$m"; then
             log "[$mode] skip $m already loaded"
+            skipped=$((skipped + 1))
+            continue
+        fi
+        if [ "$m" = "samspaces_devtmpfs" ] && grep -qw devtmpfs /proc/filesystems 2>/dev/null; then
+            log "[$mode] skip $m already provided by kernel"
             skipped=$((skipped + 1))
             continue
         fi

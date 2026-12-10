@@ -332,6 +332,11 @@ export function App() {
       await loadAll(false, dict.toasts.unloadedDevtmpfs);
     } catch (err) {
       showToast(`${dict.toasts.unloadFail}: ${err instanceof Error ? err.message : String(err)}`);
+      try {
+        setSnapshot(await fetchStatus());
+      } catch {
+        // keep previous snapshot if refresh fails
+      }
       setBusy(false);
     }
   };

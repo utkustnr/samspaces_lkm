@@ -86,8 +86,9 @@ static enum samspaces_lkm_ns_kind samspaces_lkm_ns_name_kind(const char *name, u
 	return SAMSPACES_LKM_NS_NONE;
 }
 
-static __nocfi noinline struct dentry *samspaces_lkm_ns_lookup(struct inode *dir, struct dentry *dentry,
-				   unsigned int flags)
+static SAMSPACES_LKM_ENTRY __nocfi noinline struct dentry *
+samspaces_lkm_ns_lookup(struct inode *dir, struct dentry *dentry,
+			unsigned int flags)
 {
 	enum samspaces_lkm_ns_kind kind;
 	struct task_struct *task;

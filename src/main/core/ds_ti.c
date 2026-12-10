@@ -109,7 +109,8 @@ static struct ds_compat_field samspaces_lkm_fields[SAMSPACES_LKM_FIELD_COUNT] = 
 #endif
 };
 
-#define SAMSPACES_LKM_TYPE(_id, _type)                                            	[_id] = { .name = #_type, .build = sizeof(struct _type) },
+#define SAMSPACES_LKM_TYPE(_id, _type) \
+	[_id] = { .name = #_type, .build = sizeof(struct _type) },
 
 static struct ds_compat_type samspaces_lkm_types[SAMSPACES_LKM_TYPE_COUNT] = {
 	SAMSPACES_LKM_TYPE(SAMSPACES_LKM_T_UPID, upid)

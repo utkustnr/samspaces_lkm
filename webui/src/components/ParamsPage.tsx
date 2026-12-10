@@ -56,6 +56,7 @@ export function ParamsPage({
   const dict = getLangStrings(lang);
   const zh = lang === 'zh';
   const availCount = 1 + (snapshot.hasDevtmpfsKo ? 1 : 0);
+  const hasAnySelected = modMainEnabled || (snapshot.hasDevtmpfsKo && modDevtmpfsEnabled);
   const allSelectedLoaded =
     (!modMainEnabled || snapshot.loaded) &&
     (!snapshot.hasDevtmpfsKo || !modDevtmpfsEnabled || snapshot.devtmpfsLoaded);
@@ -262,7 +263,7 @@ export function ParamsPage({
           >
             {dict.runTempBtn}
           </mdui-button>
-          <mdui-button variant="filled" disabled={busy} onClick={onSaveConfig}>
+          <mdui-button variant="filled" disabled={busy || !hasAnySelected} onClick={onSaveConfig}>
             {dict.saveBtn}
           </mdui-button>
         </div>

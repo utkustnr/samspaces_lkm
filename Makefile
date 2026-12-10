@@ -9,12 +9,10 @@ ODIR := $(MDIR)/out/$(if $(VER),$(VER),unknown)
 DEPS := Type_info KernCall HooKern
 include $(MDIR)/mk/deps.mk
 
-# both ko's link the whole type info reader now
-# the exports that used to collide are gated upstream (CONFIG_TI_MODNAME)
-
 # optional HooKern features we do not use
 DEPS_OBJS_ALL := $(filter-out deps/HooKern/lib/hk_binder.o deps/HooKern/lib/hk_lsm.o,$(DEPS_OBJS_ALL))
 
+# samspaces_devtmpfs only needs KallRecon and HooKern (no BTF layout or syscall-table patching)
 DEVTMPFS_DEPS_OBJS := $(filter-out deps/Type_info/% deps/KernCall/%,$(DEPS_OBJS_ALL))
 
 # second ko in the same Kbuild: devtmpfs, supported on 6.6 and 6.12 only; the
