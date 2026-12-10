@@ -228,6 +228,7 @@ err_ipcns:
 	droid_lkm_mqueue_fs_teardown();
 err_pidns:
 	droid_lkm_pidns_exit();
+	droid_lkm_keepalive_release();
 err_hk:
 	ds_hook_exit();
 	hk_env_exit();
