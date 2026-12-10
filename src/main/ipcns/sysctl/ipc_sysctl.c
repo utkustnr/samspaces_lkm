@@ -315,7 +315,7 @@ static void droid_lkm_ipc_set_ownership(struct ctl_table_header *head,
 {
 	struct ipc_namespace *ns =
 		(struct ipc_namespace *)((char *)head->set -
-			droid_lkm_layout_off(DROID_LKM_F_IPC_NS_IPC_SET));
+			droid_lkm_ipcns_off(DROID_LKM_F_IPC_NS_IPC_SET));
 	struct user_namespace *user_ns = *(struct user_namespace **)
 		DROID_LKM_NS_FIELD(ns, DROID_LKM_F_IPC_NS_USER_NS);
 	kuid_t ns_root_uid = make_kuid(user_ns, 0);

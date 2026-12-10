@@ -4,6 +4,7 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/highuid.h>
 #include <linux/slab.h>
 #include <linux/version.h>
 #include <linux/pid.h>
@@ -54,6 +55,9 @@ struct user_namespace *droid_lkm_current_user_ns(void)
 __nocfi noinline int droid_lkm_ksym_init(void)
 {
 	ds_compat_bind(droid_lkm_syms, ARRAY_SIZE(droid_lkm_syms));
+
+	overflowgid = droid_lkm_ks.overflowgid_addr ?
+		      *droid_lkm_ks.overflowgid_addr : DEFAULT_OVERFLOWGID;
 
 	if (droid_lkm_verbose) {
 		unsigned long raw_text = kallrecon_klp("_text");
