@@ -235,29 +235,30 @@ struct droid_lkm_ipc_slot {
 	droid_lkm_syscall_fn *orig;
 	droid_lkm_syscall_fn *orig32;
 	const char *name;
+	const char *name32;
 	bool needs_mqueue;
 };
 
 #ifdef CONFIG_COMPAT
-#define DROID_LKM_IPC_ROW(name, nr, nr32, mq)					\
+#define DROID_LKM_IPC_ROW(name, nr, nr32, sym32, mq)				\
 	{ nr, nr32, droid_lkm_thunk_##name, droid_lkm_thunk32_##name,		\
-	  &droid_lkm_orig_##name, &droid_lkm_orig32_##name, #name, mq },
+	  &droid_lkm_orig_##name, &droid_lkm_orig32_##name, #name, #sym32, mq },
 #else
-#define DROID_LKM_IPC_ROW(name, nr, nr32, mq)					\
+#define DROID_LKM_IPC_ROW(name, nr, nr32, sym32, mq)				\
 	{ nr, 0, droid_lkm_thunk_##name, NULL,					\
-	  &droid_lkm_orig_##name, NULL, #name, mq },
+	  &droid_lkm_orig_##name, NULL, #name, NULL, mq },
 #endif
 
 #define DROID_LKM_IPC_ROW_NOC32(name, nr, mq)					\
 	{ nr, 0, droid_lkm_thunk_##name, NULL,					\
-	  &droid_lkm_orig_##name, NULL, #name, mq },
+	  &droid_lkm_orig_##name, NULL, #name, NULL, mq },
 
 #define DROID_LKM_IPC_ENTRY(name, nr, nr32, sym32, mq)				\
-	DROID_LKM_IPC_ROW(name, nr, nr32, mq)
+	DROID_LKM_IPC_ROW(name, nr, nr32, sym32, mq)
 
 #if defined(CONFIG_COMPAT) && defined(CONFIG_COMPAT_32BIT_TIME)
 #define DROID_LKM_IPC_ENTRY32(name, nr, nr32, sym32, mq)			\
-	DROID_LKM_IPC_ROW(name, nr, nr32, mq)
+	DROID_LKM_IPC_ROW(name, nr, nr32, sym32, mq)
 #else
 #define DROID_LKM_IPC_ENTRY32(name, nr, nr32, sym32, mq)			\
 	DROID_LKM_IPC_ROW_NOC32(name, nr, mq)
@@ -289,13 +290,13 @@ static int droid_lkm_slot_save_cnt;
 static bool droid_lkm_table_ro;
 
 #define DROID_LKM_NI_MAX 512
+#define DROID_LKM_IPC_KP_MAX (ARRAY_SIZE(droid_lkm_ipc_slots) * 2)
 
-static struct ds_hook droid_lkm_ni_hook;
-static unsigned long droid_lkm_ni_addr;
+static struct ds_hook droid_lkm_ipc_kp_hooks[DROID_LKM_IPC_KP_MAX];
+static unsigned long droid_lkm_ipc_kp_addrs[DROID_LKM_IPC_KP_MAX];
+static int droid_lkm_ipc_kp_cnt;
 static droid_lkm_syscall_fn droid_lkm_ni_tab64[DROID_LKM_NI_MAX];
 #ifdef CONFIG_COMPAT
-static struct ds_hook droid_lkm_ni32_hook;
-static unsigned long droid_lkm_ni32_addr;
 static droid_lkm_syscall_fn droid_lkm_ni_tab32[DROID_LKM_NI_MAX];
 #endif
 
@@ -325,30 +326,6 @@ static int droid_lkm_ni_kp_pre(struct kprobe *p, struct pt_regs *regs)
 	return 1;
 }
 
-#ifdef CONFIG_COMPAT
-static int droid_lkm_ni32_kp_pre(struct kprobe *p, struct pt_regs *regs)
-{
-	const struct pt_regs *sregs = (const struct pt_regs *)regs->regs[0];
-	droid_lkm_syscall_fn fn;
-	int scno;
-
-	(void)p;
-	if (within_module(hk_pac_strip(regs->regs[30]), THIS_MODULE))
-		return 0;
-	if (!droid_lkm_task_mm(current) || sregs != task_pt_regs(current) ||
-	    !is_compat_task())
-		return 0;
-	scno = sregs->syscallno;
-	if (scno < 0 || scno >= DROID_LKM_NI_MAX)
-		return 0;
-	fn = READ_ONCE(droid_lkm_ni_tab32[scno]);
-	if (!fn)
-		return 0;
-	hk_regs_redirect(regs, (unsigned long)fn);
-	return 1;
-}
-#endif
-
 static unsigned long droid_lkm_unwrap_stub(unsigned long addr)
 {
 	unsigned long cur = addr;
@@ -376,15 +353,25 @@ static unsigned long droid_lkm_unwrap_stub(unsigned long addr)
 	return addr;
 }
 
-static bool droid_lkm_is_ni_addr(unsigned long addr)
+static int droid_lkm_ipc_kprobe_attach(unsigned long addr, const char *label)
 {
-	unsigned long ni = droid_lkm_unwrap_stub(droid_lkm_sym("sys_ni_syscall"));
-	unsigned long ni64 =
-		droid_lkm_unwrap_stub(droid_lkm_sym("__arm64_sys_ni_syscall"));
-	unsigned long ni32 =
-		droid_lkm_unwrap_stub(droid_lkm_sym("__arm64_compat_sys_ni_syscall"));
+	int i, ret;
 
-	return addr && (addr == ni || addr == ni64 || addr == ni32);
+	if (!addr || !hk_insn_addr_ok(addr))
+		return -EINVAL;
+	for (i = 0; i < droid_lkm_ipc_kp_cnt; i++) {
+		if (droid_lkm_ipc_kp_addrs[i] == addr)
+			return 0;
+	}
+	if (droid_lkm_ipc_kp_cnt >= (int)DROID_LKM_IPC_KP_MAX)
+		return -ENOSPC;
+	ret = ds_hook_install_kprobe_at(
+		&droid_lkm_ipc_kp_hooks[droid_lkm_ipc_kp_cnt], label, addr,
+		NULL, droid_lkm_ni_kp_pre, DS_HOOK_GUARD_CALLER, NULL);
+	if (ret)
+		return ret;
+	droid_lkm_ipc_kp_addrs[droid_lkm_ipc_kp_cnt++] = addr;
+	return 0;
 }
 
 static int droid_lkm_slot_patch(unsigned long *tab, int nr, unsigned long fn,
@@ -481,10 +468,6 @@ static const char *droid_lkm_ipc_row_reason(const struct droid_lkm_ipc_slot *s)
 static void droid_lkm_slot_patch_ipc_compat(void)
 {
 	int patched = 0, i;
-#ifdef CONFIG_COMPAT
-	bool ni_queued[ARRAY_SIZE(droid_lkm_ipc_slots)] = { };
-	int ni_cnt = 0;
-#endif
 
 	if (!droid_lkm_compat_sys_call_table)
 		return;
@@ -520,61 +503,29 @@ static void droid_lkm_slot_patch_ipc_compat(void)
 			    sc_safe_read(&cur,
 					 &droid_lkm_compat_sys_call_table[s->nr32],
 					 sizeof(cur))) {
-				droid_lkm_warn("compat ipc %s slot %d: cannot route via ni_syscall kprobe\n",
+				droid_lkm_warn("compat ipc %s slot %d: cannot read syscall entry\n",
 					       s->name, s->nr32);
 				continue;
 			}
 			cur = droid_lkm_unwrap_stub(cur);
-			if (!droid_lkm_is_ni_addr(cur) ||
-			    (droid_lkm_ni32_addr && droid_lkm_ni32_addr != cur)) {
-				droid_lkm_warn("compat ipc %s slot %d: cannot route via ni_syscall kprobe\n",
-					       s->name, s->nr32);
-				continue;
-			}
-			droid_lkm_ni32_addr = cur;
 			WRITE_ONCE(*s->orig32, (droid_lkm_syscall_fn)cur);
 			smp_wmb();
 			WRITE_ONCE(droid_lkm_ni_tab32[s->nr32], s->fn32);
-			ni_queued[i] = true;
-			ni_cnt++;
-		}
-#endif
-	}
-
-#ifdef CONFIG_COMPAT
-	if (ni_cnt) {
-		int ret = 0;
-
-		smp_wmb();
-		if (!droid_lkm_ni_hook.live ||
-		    droid_lkm_ni32_addr != droid_lkm_ni_addr) {
-			ret = ds_hook_install_kprobe_at(
-				&droid_lkm_ni32_hook, "compat_ni_syscall",
-				droid_lkm_ni32_addr, NULL,
-				droid_lkm_ni32_kp_pre, DS_HOOK_GUARD_CALLER,
-				NULL);
-		}
-		if (!ret) {
-			for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
-				if (!ni_queued[i])
-					continue;
-				droid_lkm_ipc32_patched[i] = true;
-				patched++;
-			}
-		} else {
-			for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
-				const struct droid_lkm_ipc_slot *s =
-					&droid_lkm_ipc_slots[i];
-
-				if (!ni_queued[i])
-					continue;
+			smp_wmb();
+			if (droid_lkm_ipc_kprobe_attach(cur,
+							s->name32 ? s->name32 :
+								    s->name)) {
 				WRITE_ONCE(droid_lkm_ni_tab32[s->nr32], NULL);
 				WRITE_ONCE(*s->orig32, NULL);
+				droid_lkm_warn("compat ipc %s slot %d: kprobe attach failed\n",
+					       s->name, s->nr32);
+				continue;
 			}
-			droid_lkm_ni32_addr = 0;
+			droid_lkm_ipc32_patched[i] = true;
+			patched++;
 		}
-	}
 #endif
+	}
 
 	droid_lkm_info("compat ipc syscalls wired: %d/%zu\n", patched,
 		       ARRAY_SIZE(droid_lkm_ipc_slots));
@@ -582,8 +533,7 @@ static void droid_lkm_slot_patch_ipc_compat(void)
 
 static int droid_lkm_slot_patch_ipc(void)
 {
-	bool ni_queued[ARRAY_SIZE(droid_lkm_ipc_slots)] = { };
-	int patched = 0, skipped = 0, ni_cnt = 0, i;
+	int patched = 0, skipped = 0, i;
 
 	if (droid_lkm_skip_sysvipc) {
 		droid_lkm_info("skip_sysvipc=1, leave kernel entries alone\n");
@@ -615,50 +565,24 @@ static int droid_lkm_slot_patch_ipc(void)
 		    s->nr >= DROID_LKM_NI_MAX ||
 		    sc_safe_read(&cur, &droid_lkm_sys_call_table[s->nr],
 				 sizeof(cur))) {
-			droid_lkm_warn("ipc %s slot %d: cannot route via ni_syscall kprobe\n",
+			droid_lkm_warn("ipc %s slot %d: cannot read syscall entry\n",
 				       s->name, s->nr);
 			continue;
 		}
 		cur = droid_lkm_unwrap_stub(cur);
-		if (!droid_lkm_is_ni_addr(cur) ||
-		    (droid_lkm_ni_addr && droid_lkm_ni_addr != cur)) {
-			droid_lkm_warn("ipc %s slot %d: cannot route via ni_syscall kprobe\n",
+		WRITE_ONCE(*s->orig, (droid_lkm_syscall_fn)cur);
+		smp_wmb();
+		WRITE_ONCE(droid_lkm_ni_tab64[s->nr], s->fn);
+		smp_wmb();
+		if (droid_lkm_ipc_kprobe_attach(cur, s->name)) {
+			WRITE_ONCE(droid_lkm_ni_tab64[s->nr], NULL);
+			WRITE_ONCE(*s->orig, NULL);
+			droid_lkm_warn("ipc %s slot %d: kprobe attach failed\n",
 				       s->name, s->nr);
 			continue;
 		}
-		droid_lkm_ni_addr = cur;
-		WRITE_ONCE(*s->orig, (droid_lkm_syscall_fn)cur);
-		WRITE_ONCE(droid_lkm_ni_tab64[s->nr], s->fn);
-		ni_queued[i] = true;
-		ni_cnt++;
-	}
-
-	if (ni_cnt) {
-		int ret;
-
-		smp_wmb();
-		ret = ds_hook_install_kprobe_at(
-			&droid_lkm_ni_hook, "sys_ni_syscall", droid_lkm_ni_addr,
-			NULL, droid_lkm_ni_kp_pre, DS_HOOK_GUARD_CALLER, NULL);
-		if (!ret) {
-			for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
-				if (!ni_queued[i])
-					continue;
-				droid_lkm_ipc_patched[i] = true;
-				patched++;
-			}
-		} else {
-			for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
-				const struct droid_lkm_ipc_slot *s =
-					&droid_lkm_ipc_slots[i];
-
-				if (!ni_queued[i])
-					continue;
-				WRITE_ONCE(droid_lkm_ni_tab64[s->nr], NULL);
-				WRITE_ONCE(*s->orig, NULL);
-			}
-			droid_lkm_ni_addr = 0;
-		}
+		droid_lkm_ipc_patched[i] = true;
+		patched++;
 	}
 
 	droid_lkm_info("ipc syscalls wired: %d/%zu, %d left to the running kernel\n",
@@ -1819,18 +1743,16 @@ void droid_lkm_slot_exit(void)
 		droid_lkm_cn_hooked = false;
 	}
 
-#ifdef CONFIG_COMPAT
-	if (droid_lkm_ni32_hook.live)
-		ds_hook_remove(&droid_lkm_ni32_hook);
-#endif
-	if (droid_lkm_ni_hook.live)
-		ds_hook_remove(&droid_lkm_ni_hook);
+	for (i = 0; i < droid_lkm_ipc_kp_cnt; i++) {
+		if (droid_lkm_ipc_kp_hooks[i].live)
+			ds_hook_remove(&droid_lkm_ipc_kp_hooks[i]);
+		droid_lkm_ipc_kp_addrs[i] = 0;
+	}
+	droid_lkm_ipc_kp_cnt = 0;
 #ifdef CONFIG_COMPAT
 	memset(droid_lkm_ni_tab32, 0, sizeof(droid_lkm_ni_tab32));
-	droid_lkm_ni32_addr = 0;
 #endif
 	memset(droid_lkm_ni_tab64, 0, sizeof(droid_lkm_ni_tab64));
-	droid_lkm_ni_addr = 0;
 
 	for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
 		const struct droid_lkm_ipc_slot *s = &droid_lkm_ipc_slots[i];

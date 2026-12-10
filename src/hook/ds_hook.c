@@ -87,7 +87,7 @@ bool ds_hook_kprobe_only(void)
 }
 
 // every install lands here so the load report can name the ones that failed
-#define DS_HOOK_RECORDS 48
+#define DS_HOOK_RECORDS 64
 
 static struct ds_hook *ds_hook_list[DS_HOOK_RECORDS];
 static unsigned int ds_hook_count;
