@@ -11,6 +11,7 @@
 #include <linux/processor.h>
 #include <linux/sched.h>
 #include <linux/string.h>
+#include <linux/uaccess.h>
 
 #include "ds_compat.h"
 #include "ds_hook.h"
@@ -41,6 +42,18 @@ MODULE_PARM_DESC(degrade,
  */
 void ds_hook_policy_apply(void)
 {
+	if (ds_hook_mode == DS_HOOK_AUTO) {
+		unsigned long sym = hk_resolve("rkp_started");
+		u8 started = 0;
+
+		if (sym && hk_addr_valid(sym) &&
+		    !copy_from_kernel_nofault(&started, (const void *)sym,
+					      sizeof(started)) &&
+		    started) {
+			ds_hook_mode = DS_HOOK_KPROBE_ONLY;
+			ds_hook_info("Samsung RKP active, forcing kprobe route\n");
+		}
+	}
 	ds_hook_info("policy: route=%u degrade=%d\n", ds_hook_mode,
 		     ds_hook_degrade);
 }
@@ -68,8 +81,13 @@ const char *ds_hook_mode_name(void)
 	return "auto";
 }
 
+bool ds_hook_kprobe_only(void)
+{
+	return ds_hook_mode == DS_HOOK_KPROBE_ONLY;
+}
+
 // every install lands here so the load report can name the ones that failed
-#define DS_HOOK_RECORDS 16
+#define DS_HOOK_RECORDS 48
 
 static struct ds_hook *ds_hook_list[DS_HOOK_RECORDS];
 static unsigned int ds_hook_count;
@@ -313,6 +331,60 @@ int ds_hook_install_kprobe(struct ds_hook *h, const char *sym,
 	return 0;
 }
 
+int ds_hook_install_kprobe_at(struct ds_hook *h, const char *label,
+			      unsigned long addr, void *repl,
+			      kprobe_pre_handler_t pre,
+			      enum ds_hook_guard guard, void **orig)
+{
+	struct hk_hook_cfg cfg = HK_HOOK_CFG_INIT;
+	int ret;
+
+	if (!h || !label || !addr || (!repl && !pre))
+		return -EINVAL;
+	if (guard != DS_HOOK_GUARD_TASK && guard != DS_HOOK_GUARD_CALLER)
+		return -EINVAL;
+	if (ds_hook_mode == DS_HOOK_TEXT_ONLY)
+		return -EOPNOTSUPP;
+
+	memset(h, 0, sizeof(*h));
+	h->name = label;
+	cfg.name = label;
+	cfg.addr = addr;
+	cfg.repl = repl;
+	cfg.pre = pre;
+	cfg.mode = HK_HOOK_KPROBE;
+	cfg.adjust = hk_kprobe_adjust_pad;
+	cfg.flags = guard == DS_HOOK_GUARD_CALLER ?
+		    HK_HOOK_F_CALLER_GUARD : HK_HOOK_F_TASK_GUARD;
+	cfg.on_orig = ds_hook_on_orig;
+	cfg.orig_arg = h;
+
+	ds_hook_publish_orig(h, orig, addr);
+	WRITE_ONCE(h->route, DS_HOOK_KPROBE);
+	WRITE_ONCE(h->addr, addr);
+	WRITE_ONCE(h->orig_slot, orig);
+	WRITE_ONCE(h->live, true);
+	smp_wmb();
+
+	ret = hk_hook_install(&h->hook, &cfg);
+	if (ret) {
+		WRITE_ONCE(h->live, false);
+		WRITE_ONCE(h->route, DS_HOOK_NONE);
+		WRITE_ONCE(h->addr, 0);
+		ds_hook_publish_orig(h, orig, 0);
+		ds_hook_warn("hook %s: kprobe route failed %d\n", label, ret);
+		return ret;
+	}
+
+	WRITE_ONCE(h->addr, h->hook.addr);
+	ds_hook_publish_orig(h, orig, h->hook.orig);
+	smp_wmb();
+	ds_hook_track(h);
+	ds_hook_info("hook %s on the kprobe route (entry 0x%016lx orig 0x%016lx)\n",
+		     label, h->addr, h->orig);
+	return 0;
+}
+
 int ds_hook_install_slot(struct ds_hook *h, void **slot, const void *repl,
 			 const char *sym, const char *wrap, void **orig)
 {
@@ -322,6 +394,8 @@ int ds_hook_install_slot(struct ds_hook *h, void **slot, const void *repl,
 
 	if (!h || !slot || !repl || !sym || !wrap)
 		return -EINVAL;
+	if (ds_hook_kprobe_only())
+		return ds_hook_install(h, sym, wrap, orig);
 	/* the old value has to be read before the write replaces it */
 	old = READ_ONCE(*(unsigned long *)slot);
 	memset(h, 0, sizeof(*h));

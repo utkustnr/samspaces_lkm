@@ -45,6 +45,7 @@ void ds_hook_policy_apply(void);
 
 const char *ds_hook_route_name(enum ds_hook_route route);
 const char *ds_hook_mode_name(void);
+bool ds_hook_kprobe_only(void);
 
 /* a slot that refuses the write falls through to the function routes */
 int ds_hook_install(struct ds_hook *h, const char *sym, const char *wrap,
@@ -55,6 +56,10 @@ int ds_hook_install_text(struct ds_hook *h, const char *sym, const char *wrap,
 			 void **orig);
 int ds_hook_install_kprobe(struct ds_hook *h, const char *sym,
 			   const char *wrap, void **orig);
+int ds_hook_install_kprobe_at(struct ds_hook *h, const char *label,
+			      unsigned long addr, void *repl,
+			      kprobe_pre_handler_t pre,
+			      enum ds_hook_guard guard, void **orig);
 int ds_hook_install_slot(struct ds_hook *h, void **slot, const void *repl,
 			 const char *sym, const char *wrap, void **orig);
 
