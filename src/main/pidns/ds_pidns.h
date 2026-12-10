@@ -37,7 +37,6 @@ int samspaces_lkm_pidns_init(void);
 
 void samspaces_lkm_pidns_exit(void);
 void samspaces_lkm_pidns_exit_cleanup(struct task_struct *task);
-bool samspaces_lkm_pidns_nsproxy_enabled(void);
 
 struct pid_namespace *samspaces_lkm_pidns_create(struct pid_namespace *parent);
 
@@ -52,8 +51,6 @@ struct pid_namespace *samspaces_lkm_pidns_task_for_children(struct task_struct *
 
 bool samspaces_lkm_pidns_busy(void);
 bool samspaces_lkm_pidns_ready(void);
-const char *samspaces_lkm_pidns_impl_name(void);
-const char *samspaces_lkm_pidns_backends(void);
 
 int samspaces_lkm_pidns_reboot(struct pid_namespace *ns, int cmd);
 

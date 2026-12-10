@@ -90,18 +90,6 @@ has_modules() {
     [ -f "$1" ] && grep -q '^modules=[^[:space:]]' "$1" 2>/dev/null
 }
 
-normalize_pid_impl() {
-    local bad=$1
-    local f=$2
-    [ -f "$f" ] || return 0
-    if grep -q "pid_impl=$bad" "$f" 2>/dev/null; then
-        sed "s/[[:space:]]*pid_impl=$bad//g; s/samspaces_lkm=[[:space:]]*\$/samspaces_lkm=/g" \
-            "$f" > "$f.tmp" && mv -f "$f.tmp" "$f" && chmod 0644 "$f"
-    fi
-}
-
-# @@SAMSPACES_CUSTOMIZE_VARIANTS@@
-
 seed_data() {
     local kmis first_kmi mods
     kmis=$(unpacked_kmis)
@@ -124,7 +112,6 @@ seed_data() {
         cp -f "$MODPATH/config.conf" "$DATA/config.conf"
         chmod 0644 "$DATA/config.conf"
     fi
-    seed_variant_fixup "$DATA/config.conf"
     rm -f "$DATA/blocked" "$DATA/insmod"
 }
 

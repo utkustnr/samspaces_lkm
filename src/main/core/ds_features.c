@@ -76,11 +76,8 @@ static int samspaces_lkm_features_show(struct seq_file *m, void *v)
 		   samspaces_lkm_slot_gate_enabled() ? "gated" : "global");
 	seq_printf(m, "%-20s %-7s\n", "hook_route_policy",
 		   ds_hook_mode_name());
-	seq_printf(m, "%-20s %-7s impl=%s backends=%s nsproxy=%d\n", "pidns",
-		   samspaces_lkm_pidns_ready() ? "ready" : "off",
-		   samspaces_lkm_pidns_impl_name(),
-		   samspaces_lkm_pidns_backends(),
-		   samspaces_lkm_pidns_nsproxy_enabled() ? 1 : 0);
+	seq_printf(m, "%-20s %-7s\n", "pidns",
+		   samspaces_lkm_pidns_ready() ? "ready" : "off");
 	seq_printf(m, "%-20s %-7s\n", "ipcns",
 		   samspaces_lkm_ipcns_ready() ? "ready" : "off");
 	seq_printf(m, "%-20s %-7s shim=%s\n", "mqueue_fs",

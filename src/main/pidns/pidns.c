@@ -32,10 +32,6 @@
 #include <linux/path.h>
 
 #include "ds.h"
-#ifdef SAMSPACES_LKM_NATIVE_PID
-#include "native_pid.h"
-#include "compat/nsproxy.h"
-#endif
 #include "ds_shapes.h"
 #include "ds_ksym.h"
 #include "ds_ipcns.h"
@@ -59,39 +55,6 @@ static const struct proc_ns_operations *samspaces_lkm_pidns_neutral_ops;
 
 static struct task_struct *samspaces_lkm_pidns_retire_reaper;
 
-#if defined(SAMSPACES_LKM_NATIVE_PID) && !defined(SAMSPACES_LKM_PID_BOTH)
-#define SAMSPACES_LKM_PID_DEFAULT "native"
-#else
-#define SAMSPACES_LKM_PID_DEFAULT "main"
-#endif
-static char samspaces_lkm_pid_impl[8] = SAMSPACES_LKM_PID_DEFAULT;
-module_param_string(pid_impl, samspaces_lkm_pid_impl, sizeof(samspaces_lkm_pid_impl), 0444);
-MODULE_PARM_DESC(pid_impl, "pid namespace backend: main or native");
-static bool samspaces_lkm_pid_use_native;
-static bool samspaces_lkm_nsproxy_enable;
-module_param_named(nsproxy, samspaces_lkm_nsproxy_enable, bool, 0444);
-MODULE_PARM_DESC(nsproxy, "take over nsproxy lifecycle, default 0");
-#ifdef SAMSPACES_LKM_PID_BOTH
-#define SAMSPACES_LKM_PID_BACKENDS "both"
-#else
-#ifdef SAMSPACES_LKM_NATIVE_PID
-#define SAMSPACES_LKM_PID_BACKENDS "native"
-#else
-#define SAMSPACES_LKM_PID_BACKENDS "main"
-#endif
-#endif
-
-MODULE_INFO(pid_backends, SAMSPACES_LKM_PID_BACKENDS);
-
-bool samspaces_lkm_pidns_nsproxy_enabled(void) { return samspaces_lkm_nsproxy_enable; }
-const char *samspaces_lkm_pidns_impl_name(void)
-{
-	return samspaces_lkm_pid_use_native ? "native" : "main";
-}
-const char *samspaces_lkm_pidns_backends(void)
-{
-	return SAMSPACES_LKM_PID_BACKENDS;
-}
 static struct kmem_cache *samspaces_lkm_pid_cache[MAX_PID_NS_LEVEL];
 static DEFINE_MUTEX(samspaces_lkm_pid_caches_mutex);
 
@@ -183,27 +146,6 @@ __nocfi noinline struct pid_namespace *samspaces_lkm_pidns_create(struct pid_nam
 	if (!parent)
 		parent = &init_pid_ns;
 
-#ifdef SAMSPACES_LKM_NATIVE_PID
-	if (samspaces_lkm_pid_use_native) {
-		ns = samspaces_native_create_pid_namespace(
-			samspaces_lkm_task_cred(current)->user_ns, parent);
-		if (IS_ERR(ns))
-			return ns;
-		e = kzalloc(sizeof(*e), GFP_KERNEL);
-		if (!e) {
-			samspaces_native_put_pid_ns(ns);
-			return ERR_PTR(-ENOMEM);
-		}
-		e->ns = ns;
-		INIT_LIST_HEAD(&e->node);
-		INIT_LIST_HEAD(&e->zap_node);
-		spin_lock_irq(&samspaces_lkm_pidns_lock);
-		list_add_tail(&e->node, &samspaces_lkm_pidns_list);
-		spin_unlock_irq(&samspaces_lkm_pidns_lock);
-		return ns;
-	}
-#endif
-
 	level = samspaces_lkm_pidns_level(parent) + 1;
 	if (level > MAX_PID_NS_LEVEL)
 		return ERR_PTR(-ENOSPC);
@@ -280,10 +222,6 @@ struct pid_namespace *samspaces_lkm_pidns_create_for_current(void)
 
 struct pid_namespace *samspaces_lkm_pidns_get(struct pid_namespace *ns)
 {
-#ifdef SAMSPACES_LKM_NATIVE_PID
-	if (samspaces_lkm_pid_use_native)
-		return samspaces_native_get_pid_ns(ns);
-#endif
 	if (ns && ns != &init_pid_ns)
 		refcount_inc(samspaces_lkm_pidns_refcount(ns));
 	return ns;
@@ -291,28 +229,6 @@ struct pid_namespace *samspaces_lkm_pidns_get(struct pid_namespace *ns)
 
 void samspaces_lkm_pidns_put(struct pid_namespace *ns)
 {
-#ifdef SAMSPACES_LKM_NATIVE_PID
-	struct samspaces_lkm_pidns_entry *e;
-	unsigned long flags;
-
-	if (samspaces_lkm_pid_use_native) {
-		if (!ns || ns == &init_pid_ns)
-			return;
-		if (refcount_read(samspaces_lkm_pidns_refcount(ns)) == 1) {
-			spin_lock_irqsave(&samspaces_lkm_pidns_lock, flags);
-			list_for_each_entry(e, &samspaces_lkm_pidns_list, node) {
-				if (e->ns == ns) {
-					list_del_init(&e->node);
-					kfree(e);
-					break;
-				}
-			}
-			spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
-		}
-		samspaces_native_put_pid_ns(ns);
-		return;
-	}
-#endif
 	if (ns && ns != &init_pid_ns && !refcount_dec_not_one(samspaces_lkm_pidns_refcount(ns)))
 		samspaces_lkm_dbg("pidns %p refcount one not dropped\n", ns);
 }
@@ -760,43 +676,7 @@ __nocfi noinline void samspaces_lkm_pidns_exit_cleanup(struct task_struct *task)
 	samspaces_lkm_pidns_queue_zap(ns);
 }
 
-#ifdef SAMSPACES_LKM_NATIVE_PID
-static int samspaces_lkm_pidns_init_native(void)
-{
-	int ret;
-
-	ret = samspaces_native_pidns_init();
-	if (ret)
-		return ret;
-	samspaces_lkm_pidns_neutral_ops = samspaces_lkm_ns_ops_alias("pid", CLONE_NEWPID);
-	if (!samspaces_lkm_pidns_neutral_ops) {
-		samspaces_native_pidns_exit();
-		return -ENOMEM;
-	}
-	samspaces_lkm_pidns_retire_reaper = (struct task_struct *)samspaces_lkm_sym("init_task");
-	samspaces_lkm_reaper_task = kthread_run(samspaces_lkm_zap_fn, NULL, "ds-zap");
-	if (IS_ERR(samspaces_lkm_reaper_task)) {
-		ret = PTR_ERR(samspaces_lkm_reaper_task);
-		samspaces_lkm_reaper_task = NULL;
-		samspaces_native_pidns_exit();
-		return ret;
-	}
-	if (samspaces_lkm_nsproxy_enable) {
-		ret = samspaces_native_nsproxy_init();
-		if (ret) {
-			kthread_stop(samspaces_lkm_reaper_task);
-			samspaces_lkm_reaper_task = NULL;
-			samspaces_native_pidns_exit();
-			return ret;
-		}
-	}
-	samspaces_lkm_info("pidns native ready (reaper=%d)\n",
-		samspaces_lkm_task_pid(samspaces_lkm_reaper_task));
-	return 0;
-}
-#endif
-
-static int samspaces_lkm_pidns_init_main(void)
+int samspaces_lkm_pidns_init(void)
 {
 	samspaces_lkm_pidns_cachep = kmem_cache_create("samspaces_lkm_pid_namespace",
 					    samspaces_lkm_pidns_size(),
@@ -835,43 +715,6 @@ static int samspaces_lkm_pidns_init_main(void)
 	return 0;
 }
 
-int samspaces_lkm_pidns_init(void)
-{
-	if (!strcmp(samspaces_lkm_pid_impl, "native"))
-		samspaces_lkm_pid_use_native = true;
-	else if (!strcmp(samspaces_lkm_pid_impl, "main"))
-		samspaces_lkm_pid_use_native = false;
-	else {
-		samspaces_lkm_err("pid_impl must be main or native\n");
-		return -EINVAL;
-	}
-
-	if (samspaces_lkm_nsproxy_enable && !samspaces_lkm_pid_use_native) {
-		samspaces_lkm_err("nsproxy=1 requires pid_impl=native\n");
-		return -EOPNOTSUPP;
-	}
-
-#ifndef SAMSPACES_LKM_NATIVE_PID
-	if (samspaces_lkm_pid_use_native) {
-		samspaces_lkm_err("pid_impl=native is not built\n");
-		return -EOPNOTSUPP;
-	}
-#else
-#ifndef SAMSPACES_LKM_PID_BOTH
-	if (!samspaces_lkm_pid_use_native) {
-		samspaces_lkm_err("pid_impl=main is not built\n");
-		return -EOPNOTSUPP;
-	}
-#endif
-#endif
-
-#ifdef SAMSPACES_LKM_NATIVE_PID
-	if (samspaces_lkm_pid_use_native)
-		return samspaces_lkm_pidns_init_native();
-#endif
-	return samspaces_lkm_pidns_init_main();
-}
-
 /*
  * the reaper kthread dies below, but a leaked namespace keeps allocating and
  * freeing pids after that, so every fake namespace gets a reaper that outlives
@@ -900,18 +743,8 @@ __nocfi noinline void samspaces_lkm_pidns_exit(void)
 	bool caches_clean = true;
 	int i;
 
-#ifdef SAMSPACES_LKM_NATIVE_PID
-	if (!samspaces_lkm_pid_use_native && !samspaces_lkm_pidns_cachep)
-		return;
-#else
 	if (!samspaces_lkm_pidns_cachep)
 		return;
-#endif
-
-#ifdef SAMSPACES_LKM_NATIVE_PID
-	if (samspaces_lkm_pidns_nsproxy_enabled())
-		samspaces_native_nsproxy_exit();
-#endif
 
 	samspaces_lkm_pidns_retire_reapers();
 
@@ -954,13 +787,6 @@ __nocfi noinline void samspaces_lkm_pidns_exit(void)
 			continue;
 		}
 
-#ifdef SAMSPACES_LKM_NATIVE_PID
-		if (samspaces_lkm_pid_use_native) {
-			samspaces_native_put_pid_ns(e->ns);
-			kfree(e);
-			continue;
-		}
-#endif
 		idr_destroy(samspaces_lkm_pidns_idr(e->ns));
 		if (samspaces_lkm_pidns_ns(e->ns)->inum)
 			samspaces_lkm_ks.proc_free_inum(
@@ -974,12 +800,6 @@ __nocfi noinline void samspaces_lkm_pidns_exit(void)
 		return;
 	}
 
-#ifdef SAMSPACES_LKM_NATIVE_PID
-	if (samspaces_lkm_pid_use_native) {
-		samspaces_native_pidns_exit();
-		return;
-	}
-#endif
 	for (i = 0; i < MAX_PID_NS_LEVEL; i++) {
 		if (samspaces_lkm_pid_cache[i]) {
 			kmem_cache_destroy(samspaces_lkm_pid_cache[i]);

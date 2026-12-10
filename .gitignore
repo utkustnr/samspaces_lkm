@@ -1,8 +1,6 @@
 .sdk/
 deps/
 out/
-out-native/
-out-both/
 *.ko
 *.o
 *.mod

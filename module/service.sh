@@ -45,19 +45,6 @@ has_modules() {
     [ -f "$1" ] && grep -q '^modules=[^[:space:]]' "$1" 2>/dev/null
 }
 
-strip_param_tok() {
-    local drop=$1
-    local params=$2
-    local out="" tok
-    for tok in $params; do
-        [ "$tok" = "$drop" ] && continue
-        out="${out:+$out }$tok"
-    done
-    printf '%s\n' "$out"
-}
-
-# @@SAMSPACES_SERVICE_VARIANTS@@
-
 ensure_conf() {
     local mods
     mkdir -p "$DATA"
@@ -169,7 +156,7 @@ install_with_conf() {
             printf 'missing %s.ko\n' "$m" >&2
             return 1
         fi
-        params=$(sanitize_params "$m" "$(conf_get "$m" "$cfg")")
+        params=$(conf_get "$m" "$cfg")
         out=$(insmod "$ko" $params 2>&1)
         rc=$?
         log "[$mode] insmod $m (${ko##*/bin/}) params=[$params] rc=$rc${out:+ out=$out}"

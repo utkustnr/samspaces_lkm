@@ -35,10 +35,6 @@
 #include "hk_patch.h"
 #include "ds_hook.h"
 
-#ifdef SAMSPACES_LKM_NATIVE_PID
-#include "compat/nsproxy.h"
-#endif
-
 /* 6.18 builds with -Wmissing-prototypes */
 struct samspaces_lkm_clone_ctx;
 __nocfi noinline int samspaces_lkm_clone_ctx_enter(unsigned long flags, struct samspaces_lkm_clone_ctx *ctx);
@@ -689,11 +685,9 @@ static int (*samspaces_lkm_check_unshare_flags_fn)(unsigned long flags);
  */
 static struct ds_hook samspaces_lkm_switch_hook;
 static struct ds_hook samspaces_lkm_exit_ns_hook;
-static struct ds_hook samspaces_lkm_free_nsproxy_hook;
 static struct ds_hook samspaces_lkm_do_exit_hook;
 static void (*samspaces_lkm_switch_orig)(struct task_struct *p, struct nsproxy *new);
 static void (*samspaces_lkm_exit_ns_orig)(struct task_struct *p);
-static void (*samspaces_lkm_free_nsproxy_orig)(struct nsproxy *ns);
 static void (*samspaces_lkm_do_exit_orig)(long code);
 
 static void samspaces_lkm_nsproxy_hold(struct nsproxy *nsp)
@@ -783,30 +777,6 @@ SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_do_exit_wrap(long code)
 	ds_hook_leave(&samspaces_lkm_do_exit_hook);
 }
 
-SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_free_nsproxy_wrap(struct nsproxy *ns)
-{
-#ifdef SAMSPACES_LKM_NATIVE_PID
-	if (samspaces_lkm_pidns_nsproxy_enabled()) {
-		samspaces_native_nsproxy_defer_free(ns);
-		ds_hook_leave(&samspaces_lkm_free_nsproxy_hook);
-		return;
-	}
-#endif
-	ds_hook_call_orig(&samspaces_lkm_free_nsproxy_hook,
-			  samspaces_lkm_free_nsproxy_orig)(ns);
-	ds_hook_leave(&samspaces_lkm_free_nsproxy_hook);
-}
-
-#ifdef SAMSPACES_LKM_NATIVE_PID
-static __nocfi noinline void samspaces_lkm_free_nsproxy_call(struct nsproxy *ns)
-{
-	ds_hook_enter(&samspaces_lkm_free_nsproxy_hook);
-	ds_hook_call_orig(&samspaces_lkm_free_nsproxy_hook,
-			  samspaces_lkm_free_nsproxy_orig)(ns);
-	ds_hook_leave(&samspaces_lkm_free_nsproxy_hook);
-}
-#endif
-
 /* our own code switches nsproxy too, and has to release what the hook would */
 static void samspaces_lkm_nsproxy_switch(struct task_struct *p, struct nsproxy *new)
 {
@@ -854,25 +824,6 @@ static int samspaces_lkm_nsproxy_release_hooks_install(void)
 			       "exit_task_namespaces only\n", ret);
 	}
 
-	if (samspaces_lkm_pidns_nsproxy_enabled()) {
-#ifdef SAMSPACES_LKM_NATIVE_PID
-		samspaces_native_nsproxy_set_free(samspaces_lkm_free_nsproxy_call);
-#endif
-		ret = ds_hook_install(&samspaces_lkm_free_nsproxy_hook, "free_nsproxy",
-				      "samspaces_lkm_free_nsproxy_wrap",
-				      (void **)&samspaces_lkm_free_nsproxy_orig);
-		if (ret) {
-#ifdef SAMSPACES_LKM_NATIVE_PID
-			samspaces_native_nsproxy_set_free(NULL);
-#endif
-			if (samspaces_lkm_do_exit_hook.live)
-				ds_hook_remove(&samspaces_lkm_do_exit_hook);
-			ds_hook_remove(&samspaces_lkm_exit_ns_hook);
-			ds_hook_remove(&samspaces_lkm_switch_hook);
-			samspaces_lkm_switch_orig = NULL;
-			return ret;
-		}
-	}
 	return 0;
 }
 
@@ -1777,12 +1728,6 @@ void samspaces_lkm_slot_exit(void)
 	if (samspaces_lkm_orig_unshare || samspaces_lkm_unshare_hook.live) {
 		samspaces_lkm_slot_entry_remove(&samspaces_lkm_unshare_hook, __NR_unshare);
 		samspaces_lkm_orig_unshare = NULL;
-	}
-	if (samspaces_lkm_free_nsproxy_hook.live) {
-		ds_hook_remove(&samspaces_lkm_free_nsproxy_hook);
-		WRITE_ONCE(samspaces_lkm_free_nsproxy_orig,
-			   (typeof(samspaces_lkm_free_nsproxy_orig))
-			   samspaces_lkm_free_nsproxy_hook.addr);
 	}
 	if (samspaces_lkm_do_exit_hook.live) {
 		ds_hook_remove(&samspaces_lkm_do_exit_hook);
