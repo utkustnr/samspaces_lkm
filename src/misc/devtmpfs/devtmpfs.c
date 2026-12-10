@@ -327,8 +327,9 @@ static int droid_lkm_devtmpfs_parent(const char *name, bool create,
 
 		dput(parent);
 		if (err) {
+			/* parent is already released, a break would drop it twice */
 			dput(next);
-			break;
+			return err;
 		}
 
 		parent = next;
@@ -533,6 +534,12 @@ static int droid_lkm_devtmpfs_thread_fn(void *p)
 			spin_lock(&droid_lkm_devtmpfs_req_lock);
 		}
 		__set_current_state(TASK_INTERRUPTIBLE);
+		/* kthread_stop() between the loop test and here would be a lost wakeup */
+		if (kthread_should_stop()) {
+			__set_current_state(TASK_RUNNING);
+			spin_unlock(&droid_lkm_devtmpfs_req_lock);
+			break;
+		}
 		spin_unlock(&droid_lkm_devtmpfs_req_lock);
 		schedule();
 	}
