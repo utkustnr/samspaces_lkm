@@ -90,9 +90,6 @@ export function OverviewPage({
           : undefined;
     loadedMods.push({ mod: 'droid_lkm', detail: rtDetail });
   }
-  if (snapshot.vendorLoaded) {
-    loadedMods.push({ mod: 'droid_lkm_vendor' });
-  }
   if (snapshot.miscLoaded) {
     loadedMods.push({ mod: 'droid_lkm_misc' });
   }
@@ -103,11 +100,9 @@ export function OverviewPage({
     parsedSaved.modules.every((m) =>
       m === 'droid_lkm'
         ? snapshot.loaded
-        : m === 'droid_lkm_vendor'
-          ? !snapshot.hasVendorKo || snapshot.vendorLoaded
-          : m === 'droid_lkm_misc'
-            ? !snapshot.hasMiscKo || snapshot.miscLoaded
-            : true
+        : m === 'droid_lkm_misc'
+          ? !snapshot.hasMiscKo || snapshot.miscLoaded
+          : true
     );
   const displayKmi = snapshot.meta.kmi || parsedSaved.kmi || snapshot.kmis[0] || 'unknown';
   const savedPills: { mod: string; val: string }[] = [];
@@ -264,19 +259,6 @@ export function OverviewPage({
             f.runtime.procNs === 'ready' && f.runtime.nspidStatus === 'ready'
               ? { text: dict.badges.active, cls: 'chip-ok' }
               : { text: dict.badges.partial, cls: 'chip-muted' }
-        },
-        {
-          title: dict.subsystems.vendor,
-          sub: snapshot.vendorLoaded
-            ? `ghost=${snapshot.activeVendorParams.ghost ?? '1'}  ${
-                snapshot.activeVendorParams.ghost_match ?? 'oplus_'
-              }`
-            : zh
-              ? '未加载'
-              : 'not loaded',
-          badge: snapshot.vendorLoaded
-            ? { text: dict.badges.loaded, cls: 'chip-ok' }
-            : { text: dict.badges.unloaded, cls: 'chip-muted' }
         },
         ...(snapshot.hasMiscKo || snapshot.miscLoaded
           ? [

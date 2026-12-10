@@ -161,7 +161,7 @@ install_with_conf() {
             return 1
         fi
         if [ "$rc" -ne 0 ]; then
-            if [ "$m" = "droid_lkm_vendor" ] || [ "$m" = "droid_lkm_misc" ]; then
+            if [ "$m" = "droid_lkm_misc" ]; then
                 log "[$mode] skip optional $m.ko absent"
                 continue
             fi

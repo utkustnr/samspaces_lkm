@@ -20,7 +20,6 @@ export const PALETTE_PRESETS = [
 
 export const PARAMS_SCHEMA: {
   common: ParamSpec[];
-  vendor: ParamSpec[];
   diag: ParamSpec[];
 } = {
   common: [
@@ -94,22 +93,6 @@ export const PARAMS_SCHEMA: {
       def: '0',
       label: { zh: '详细日志', en: 'verbose' },
       desc: { zh: '记录挂钩入口与符号探测', en: 'Log hook entries and symbol probes' }
-    }
-  ],
-  vendor: [
-    {
-      key: 'ghost',
-      type: 'bool',
-      def: '1',
-      label: { zh: '幽灵任务回退', en: 'ghost' },
-      desc: { zh: '任务查找未命中时返回占位对象', en: 'Return sentinel task on miss' }
-    },
-    {
-      key: 'ghost_match',
-      type: 'str',
-      def: 'oplus_',
-      label: { zh: '模块名前缀', en: 'ghost_match' },
-      desc: { zh: '允许触发的调用方模块前缀', en: 'Caller module name prefix' }
     }
   ],
   diag: [
@@ -201,12 +184,9 @@ export const I18N = {
       native: '版本: 单原生 native',
       'main-native': '版本: 双模 main&native'
     },
-    vendorModLabel: '厂商兼容模块',
-    vendorModDesc: '任务查找回退与边界修复',
     miscModLabel: '扩展功能模块',
     miscModDesc: 'devtmpfs 文件系统支持',
     commonParamsTitle: '常用参数',
-    vendorParamsTitle: '厂商参数',
     diagParamsTitle: '诊断参数',
     advancedTag: '高级',
     previewTitle: '配置预览',
@@ -266,7 +246,6 @@ export const I18N = {
       sysvipc: 'SysV 进程通信',
       mqueue: 'POSIX 消息队列',
       procNspid: '进程视图与状态',
-      vendor: '厂商兼容',
       misc: 'devtmpfs 扩展'
     },
     badges: {
@@ -380,12 +359,9 @@ export const I18N = {
       native: 'Flavor: native',
       'main-native': 'Flavor: main&native'
     },
-    vendorModLabel: 'droid_lkm_vendor',
-    vendorModDesc: 'Vendor task lookup and bounds fix',
     miscModLabel: 'droid_lkm_misc',
     miscModDesc: 'devtmpfs filesystem support',
     commonParamsTitle: 'Common parameters',
-    vendorParamsTitle: 'Vendor parameters',
     diagParamsTitle: 'Diagnostic parameters',
     advancedTag: 'Advanced',
     previewTitle: 'Config preview',
@@ -445,7 +421,6 @@ export const I18N = {
       sysvipc: 'SysV IPC',
       mqueue: 'POSIX mqueue',
       procNspid: 'Proc NS & NSpid',
-      vendor: 'Vendor compat',
       misc: 'devtmpfs (misc)'
     },
     badges: {

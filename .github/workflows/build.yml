@@ -56,6 +56,5 @@ jobs:
           name: droid_lkm-${{ matrix.target.kmi }}
           path: |
             out/${{ matrix.target.kmi }}/droid_lkm.ko
-            out/${{ matrix.target.kmi }}/droid_lkm_vendor.ko
             out/${{ matrix.target.kmi }}/droid_lkm_misc.ko
           if-no-files-found: warn

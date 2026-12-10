@@ -15,22 +15,12 @@ include $(MDIR)/mk/deps.mk
 # optional HooKern features we do not use
 DEPS_OBJS_ALL := $(filter-out deps/HooKern/lib/hk_binder.o deps/HooKern/lib/hk_lsm.o,$(DEPS_OBJS_ALL))
 
-# second ko in the same Kbuild: vendor compatibility fixups
-#   ghost task fallback for find_task_by_vpid
-#   oppo ddl history bounds
-# the vendor module supports 6.6 and 6.12 only; the main module is the one
-# being ported to the other branches
-VENDOR_VER := $(shell sed -n 's/.*UTS_RELEASE "\([0-9]*\.[0-9]*\).*/\1/p' \
+# second ko in the same Kbuild: devtmpfs, supported on 6.6 and 6.12 only; the
+# main module is the one being ported to the other branches
+DLKM_KVER := $(shell sed -n 's/.*UTS_RELEASE "\([0-9]*\.[0-9]*\).*/\1/p' \
 	$(KDIR)/include/generated/utsrelease.h 2>/dev/null)
-DLKM_OPT := $(strip $(if $(filter 6.6 6.12,$(VENDOR_VER)),\
+DLKM_OPT := $(strip $(if $(filter 6.6 6.12,$(DLKM_KVER)),\
 	$(shell grep -q ' nop_mnt_idmap$$' $(KDIR)/System.map 2>/dev/null && echo m),))
-obj-$(DLKM_OPT) += droid_lkm_vendor.o
-DLC_VENDOR_OBJS := src/compat/vendor/compat_main.o src/compat/vendor/ghost.o \
-	src/compat/vendor/ddl_hit.o src/compat/vendor/vendor_syms.o \
-	src/compat/ds_compat.o src/compat/ds_layout_anchor.o \
-	src/hook/ds_hook.o
-droid_lkm_vendor-y := $(DLC_VENDOR_OBJS) $(DEPS_OBJS_ALL)
-
 obj-$(DLKM_OPT) += droid_lkm_misc.o
 DLM_OBJS := src/misc/misc_main.o \
 	src/misc/misc_proc.o \
@@ -98,7 +88,7 @@ ccflags-y += -Wno-declaration-after-statement
 # dead static hk_build_jump in HooKern
 ccflags-y += -Wno-unused-function
 ccflags-y += -Wno-strict-prototypes
-ccflags-y += -I$(src)/src -I$(src)/src/compat/vendor
+ccflags-y += -I$(src)/src
 ccflags-y += -I$(src)/src/hook -I$(src)/src/compat
 ccflags-y += -I$(src)/src/main/core -I$(src)/src/main/slot -I$(src)/src/main/pidns
 ccflags-y += -I$(src)/src/main/ipcns -I$(src)/src/main/ipcns/sysv
@@ -131,7 +121,7 @@ ccflags-y += -DCONFIG_KERNSC_PATCH -DCONFIG_KERNSC_DISCOVER
 
 .PHONY: all clean module
 all:
-	@mkdir -p $(sort $(dir $(addprefix $(ODIR)/,$(droid_lkm-y) $(droid_lkm_vendor-y) $(droid_lkm_misc-y))))
+	@mkdir -p $(sort $(dir $(addprefix $(ODIR)/,$(droid_lkm-y) $(droid_lkm_misc-y))))
 	# 6.18 kbuild derives src from srcroot, older kernels ignore it
 	make -C $(KDIR) M=$(ODIR) src=$(MDIR) srcroot=$(MDIR) modules
 clean:

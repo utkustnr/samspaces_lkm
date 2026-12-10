@@ -16,19 +16,15 @@ interface ParamsPageProps {
   activeBackends: PidBackendMask;
   effectiveMainDefs: Record<string, string>;
   modMainEnabled: boolean;
-  modVendorEnabled: boolean;
   modMiscEnabled: boolean;
   formMain: Record<string, string>;
-  formVendor: Record<string, string>;
   extraParams: ExtraParam[];
   previewText: string;
   unsaved: boolean;
   onSelectKmi: (kmi: string) => void;
   onToggleModMain: (v: boolean) => void;
-  onToggleModVendor: (v: boolean) => void;
   onToggleModMisc: (v: boolean) => void;
   onChangeMain: (key: string, val: string) => void;
-  onChangeVendor: (key: string, val: string) => void;
   onAddExtra: () => void;
   onRemoveExtra: (id: number) => void;
   onUpdateExtra: (id: number, field: 'mod' | 'key' | 'val', value: string) => void;
@@ -45,19 +41,15 @@ export function ParamsPage({
   activeBackends,
   effectiveMainDefs,
   modMainEnabled,
-  modVendorEnabled,
   modMiscEnabled,
   formMain,
-  formVendor,
   extraParams,
   previewText,
   unsaved,
   onSelectKmi,
   onToggleModMain,
-  onToggleModVendor,
   onToggleModMisc,
   onChangeMain,
-  onChangeVendor,
   onAddExtra,
   onRemoveExtra,
   onUpdateExtra,
@@ -67,10 +59,9 @@ export function ParamsPage({
 }: ParamsPageProps) {
   const dict = getLangStrings(lang);
   const zh = lang === 'zh';
-  const availCount = 1 + (snapshot.hasVendorKo ? 1 : 0) + (snapshot.hasMiscKo ? 1 : 0);
+  const availCount = 1 + (snapshot.hasMiscKo ? 1 : 0);
   const allSelectedLoaded =
     (!modMainEnabled || snapshot.loaded) &&
-    (!snapshot.hasVendorKo || !modVendorEnabled || snapshot.vendorLoaded) &&
     (!snapshot.hasMiscKo || !modMiscEnabled || snapshot.miscLoaded);
   const availText = zh ? `${availCount} 个可用模块` : `${availCount} available`;
   const multiKmi = snapshot.kmis.length > 1;
@@ -215,17 +206,6 @@ export function ParamsPage({
         </div>
         <div className="row">
           <div className="row-info">
-            <div className="row-label">{dict.vendorModLabel}</div>
-            <div className="row-desc">{dict.vendorModDesc}</div>
-          </div>
-          <MduiSwitch
-            checked={snapshot.hasVendorKo && modVendorEnabled}
-            disabled={!snapshot.hasVendorKo}
-            onChange={onToggleModVendor}
-          />
-        </div>
-        <div className="row">
-          <div className="row-info">
             <div className="row-label">{dict.miscModLabel}</div>
             <div className="row-desc">{dict.miscModDesc}</div>
           </div>
@@ -243,15 +223,6 @@ export function ParamsPage({
         </div>
         {renderGroup(PARAMS_SCHEMA.common, formMain, effectiveMainDefs, onChangeMain)}
       </div>
-
-      {snapshot.hasVendorKo && (
-        <div className="card">
-          <div className="card-title">
-            <span>{dict.vendorParamsTitle}</span>
-          </div>
-          {renderGroup(PARAMS_SCHEMA.vendor, formVendor, {}, onChangeVendor)}
-        </div>
-      )}
 
       <details className="fold">
         <summary>
@@ -285,12 +256,11 @@ export function ParamsPage({
                     onUpdateExtra(
                       item.id,
                       'mod',
-                      e.target.value as 'droid_lkm' | 'droid_lkm_vendor' | 'droid_lkm_misc'
+                      e.target.value as 'droid_lkm' | 'droid_lkm_misc'
                     )
                   }
                 >
                   <option value="droid_lkm">droid_lkm</option>
-                  {snapshot.hasVendorKo && <option value="droid_lkm_vendor">droid_lkm_vendor</option>}
                   {snapshot.hasMiscKo && <option value="droid_lkm_misc">droid_lkm_misc</option>}
                 </select>
                 <input

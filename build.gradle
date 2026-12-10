@@ -158,14 +158,6 @@ def registerFlavorTasks = { String fl, boolean primary ->
                     rename { 'droid_lkm.ko' }
                 }
             }
-            def kVendor = [
-                new File(outDir.asFile, "${k}/droid_lkm_vendor.ko"),
-                new File(outNativeDir.asFile, "${k}/droid_lkm_vendor.ko"),
-                new File(outBothDir.asFile, "${k}/droid_lkm_vendor.ko")
-            ].find { it.isFile() }
-            if (kVendor != null) {
-                from(kVendor) { into "bin/${k}" }
-            }
             def kMisc = [
                 new File(outDir.asFile, "${k}/droid_lkm_misc.ko"),
                 new File(outNativeDir.asFile, "${k}/droid_lkm_misc.ko"),
