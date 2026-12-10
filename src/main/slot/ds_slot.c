@@ -1664,13 +1664,7 @@ int droid_lkm_slot_init(void)
 	memset(&droid_lkm_sc_cfg, 0, sizeof(droid_lkm_sc_cfg));
 	droid_lkm_sc_cfg.layout = &droid_lkm_sc_layout;
 	droid_lkm_sc_cfg.no_patch = true;
-	/*
-	 * the kernel primitive is the only write path this project uses, for the
-	 * same reason the text writes are pinned to it: a store through a fixmap
-	 * alias we computed ourselves is what trips MediaTek kernel protection.
-	 * the path is pinned in hk_cfg.write, so the channel takes the kernel
-	 * primitive as well and cannot fall back to the slot path
-	 */
+	/* keep KernCall pinned to the kernel write primitive (no custom fixmap alias) */
 	strscpy(droid_lkm_sc_cfg.key, "droid_lkm", sizeof(droid_lkm_sc_cfg.key));
 
 	ret = sc_init(&droid_lkm_sc_cfg);

@@ -37,8 +37,8 @@ MODULE_PARM_DESC(degrade,
 	"1 keeps running when a container critical hook cannot install, 0 refuses the load");
 
 /*
- * every text write goes through the kernel's own patch primitive: the module
- * fixmap writer faults on the MTK device, so it is not offered at all
+ * Every text write goes through the kernel's own patch primitive; under
+ * Samsung RKP/hypervisor EL2 write-protection, auto mode switches to kprobes.
  */
 void ds_hook_policy_apply(void)
 {

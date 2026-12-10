@@ -6,7 +6,7 @@ MDIR := $(realpath $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 # make clean would wipe every target
 ODIR := $(MDIR)/out/$(if $(VER),$(VER),unknown)
 
-DEPS := Type_info KernCall HooKern vendorcompat
+DEPS := Type_info KernCall HooKern
 include $(MDIR)/mk/deps.mk
 
 # both ko's link the whole type info reader now
@@ -94,8 +94,7 @@ ccflags-y += -I$(src)/src/main/core -I$(src)/src/main/slot -I$(src)/src/main/pid
 ccflags-y += -I$(src)/src/main/ipcns -I$(src)/src/main/ipcns/sysv
 ccflags-y += -I$(src)/src/main/ipcns/mqueue -I$(src)/src/main/ipcns/sysctl
 ccflags-y += -I$(src)/src/main/ipcns/compat
-ccflags-y += -I$(src)/src/misc -I$(src)/src/misc/xt -I$(src)/src/misc/userns
-ccflags-y += -I$(src)/src/misc/devtmpfs
+ccflags-y += -I$(src)/src/misc -I$(src)/src/misc/devtmpfs
 ccflags-y += $(addprefix -I$(src)/,$(DEPS_INCS_ALL))
 
 # 6.18 turns on -Wmissing-prototypes, and this module both defines kernel

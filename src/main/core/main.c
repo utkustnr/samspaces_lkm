@@ -94,11 +94,8 @@ static unsigned long __nocfi droid_lkm_hk_resolve(const char *name)
 }
 
 /*
- * the write path is chosen once, here. the slot path stores through an alias this
- * module maps itself, and MediaTek kernel protection trips on that store on this
- * device, which is what took it down, so the kernel's own primitive is the path
- * every write takes. the slot_on parameter brings the slot path back for a
- * kernel that allows it
+ * Pin writes to the kernel's own patch primitive (never a module-mapped fixmap
+ * alias); under Samsung RKP, ds_hook_policy_apply() forces kprobes anyway.
  */
 static struct hk_env droid_lkm_hk_env = {
 	.size = sizeof(droid_lkm_hk_env),
