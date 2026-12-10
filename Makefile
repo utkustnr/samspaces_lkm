@@ -15,6 +15,8 @@ include $(MDIR)/mk/deps.mk
 # optional HooKern features we do not use
 DEPS_OBJS_ALL := $(filter-out deps/HooKern/lib/hk_binder.o deps/HooKern/lib/hk_lsm.o,$(DEPS_OBJS_ALL))
 
+DEVTMPFS_DEPS_OBJS := $(filter-out deps/Type_info/% deps/KernCall/%,$(DEPS_OBJS_ALL))
+
 # second ko in the same Kbuild: devtmpfs, supported on 6.6 and 6.12 only; the
 # main module is the one being ported to the other branches
 DLKM_KVER := $(shell sed -n 's/.*UTS_RELEASE "\([0-9]*\.[0-9]*\).*/\1/p' \
@@ -26,9 +28,8 @@ DLM_OBJS := src/misc/misc_main.o \
 	src/misc/misc_proc.o \
 	src/misc/devtmpfs/devtmpfs.o \
 	src/compat/ds_compat.o \
-	src/compat/ds_layout_anchor.o \
 	src/hook/ds_hook.o
-droid_lkm_misc-y := $(DLM_OBJS) $(DEPS_OBJS_ALL)
+droid_lkm_misc-y := $(DLM_OBJS) $(DEVTMPFS_DEPS_OBJS)
 
 # the locked unmap entry moved twice, pick the unit by what the target kernel
 # carries rather than by a version number
@@ -56,6 +57,7 @@ endif
 
 droid_lkm-y := src/main/core/main.o src/main/core/ds_features.o \
 	src/hook/ds_hook.o src/compat/ds_compat.o \
+	src/compat/ds_compat_layout.o \
 	src/compat/ds_layout_anchor.o \
 	$(MUNMAP_UNIT) \
 	src/main/core/ds_ksym.o \

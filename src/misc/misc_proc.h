@@ -22,9 +22,6 @@
  */
 void droid_lkm_misc_report(const char *name, const char *state, const char *detail);
 
-/* how many features reported this state, for the install time coverage check */
-unsigned int droid_lkm_misc_report_count(const char *state);
-
 int droid_lkm_misc_proc_init(void);
 void droid_lkm_misc_proc_exit(void);
 

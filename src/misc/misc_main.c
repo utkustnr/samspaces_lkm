@@ -10,6 +10,7 @@
 #include "ds_compat.h"
 #include "ds_hook.h"
 #include "hk.h"
+#include "hk_patch.h"
 #include "misc.h"
 #include "misc_proc.h"
 #include "devtmpfs/devtmpfs.h"
@@ -21,18 +22,14 @@ static unsigned long __nocfi droid_lkm_misc_hk_resolve(const char *name)
 	return ds_compat_sym(name);
 }
 
-static const struct hk_env droid_lkm_misc_hk_env = {
+static struct hk_env droid_lkm_misc_hk_env = {
 	.size = sizeof(droid_lkm_misc_hk_env),
 	.resolve = droid_lkm_misc_hk_resolve,
+	.write = hk_write_kernel,
 };
 
-static bool droid_lkm_misc_devtmpfs_enable = true;
-
 module_param_named(verbose, droid_lkm_misc_verbose, bool, 0444);
-MODULE_PARM_DESC(verbose, "log symbol probes and every registered item");
-
-module_param_named(devtmpfs, droid_lkm_misc_devtmpfs_enable, bool, 0444);
-MODULE_PARM_DESC(devtmpfs, "offer the devtmpfs filesystem the kernel was built without");
+MODULE_PARM_DESC(verbose, "log symbol probes and devtmpfs events");
 
 /*
  * write 1 to drop devtmpfs' internal mount, which is what keeps a module reference alive
@@ -66,7 +63,6 @@ static int __init droid_lkm_misc_init(void)
 	ret = hk_env_init(&droid_lkm_misc_hk_env);
 	if (ret) {
 		droid_lkm_misc_err("hk_env_init failed: %d\n", ret);
-		ds_compat_layout_exit();
 		return ret;
 	}
 
@@ -76,18 +72,13 @@ static int __init droid_lkm_misc_init(void)
 	if (ret)
 		droid_lkm_misc_warn("control plane unavailable: %d\n", ret);
 
-	if (droid_lkm_misc_devtmpfs_enable) {
-		ret = droid_lkm_misc_devtmpfs_init();
-		if (ret) {
-			droid_lkm_misc_err("devtmpfs unavailable: %d\n", ret);
-			droid_lkm_misc_proc_exit();
-			ds_hook_exit();
-			hk_env_exit();
-			ds_compat_layout_exit();
-			return ret;
-		}
-	} else {
-		droid_lkm_misc_report("devtmpfs", "off", "devtmpfs=0");
+	ret = droid_lkm_misc_devtmpfs_init();
+	if (ret) {
+		droid_lkm_misc_err("devtmpfs unavailable: %d\n", ret);
+		droid_lkm_misc_proc_exit();
+		ds_hook_exit();
+		hk_env_exit();
+		return ret;
 	}
 
 	droid_lkm_misc_info("loaded\n");
@@ -100,7 +91,6 @@ static void __exit droid_lkm_misc_exit(void)
 	droid_lkm_misc_proc_exit();
 	ds_hook_exit();
 	hk_env_exit();
-	ds_compat_layout_exit();
 	droid_lkm_misc_info("unloaded\n");
 }
 

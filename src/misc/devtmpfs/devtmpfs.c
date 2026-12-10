@@ -41,6 +41,7 @@
  * drivers/base/core.c and is present either way, so it is called, not ported.
  */
 
+#include <linux/atomic.h>
 #include <linux/sched.h>
 #include <linux/cred.h>
 #include <linux/err.h>
@@ -53,7 +54,6 @@
 #include <linux/kthread.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
-#include <linux/ramfs.h>
 #include <linux/shmem_fs.h>
 #include <linux/mount.h>
 #include <uapi/linux/mount.h>
@@ -109,7 +109,7 @@ static struct droid_lkm_devtmpfs_ksym droid_lkm_devtmpfs_ks;
 static struct task_struct *droid_lkm_devtmpfs_thread;
 static struct vfsmount *droid_lkm_devtmpfs_mnt;
 static bool droid_lkm_devtmpfs_registered;
-static unsigned long droid_lkm_devtmpfs_nodes;
+static atomic_long_t droid_lkm_devtmpfs_nodes = ATOMIC_LONG_INIT(0);
 
 static struct ds_hook droid_lkm_devtmpfs_add_hook;
 static struct ds_hook droid_lkm_devtmpfs_del_hook;
@@ -377,7 +377,7 @@ static int droid_lkm_devtmpfs_handle_create(const char *nodename, umode_t mode,
 
 		/* mark as kernel-created inode */
 		d_inode(dentry)->i_private = &droid_lkm_devtmpfs_thread;
-		droid_lkm_devtmpfs_nodes++;
+		atomic_long_inc(&droid_lkm_devtmpfs_nodes);
 	}
 
 	dput(dentry);
@@ -483,9 +483,12 @@ static int droid_lkm_devtmpfs_handle_remove(const char *nodename, struct device 
 			err = droid_lkm_devtmpfs_ks.vfs_unlink(
 				droid_lkm_devtmpfs_ks.nop_mnt_idmap,
 				d_inode(parent), dentry, NULL);
-			if (!err || err == -ENOENT) {
+			if (!err) {
 				deleted = 1;
-				droid_lkm_devtmpfs_nodes--;
+				if (atomic_long_read(&droid_lkm_devtmpfs_nodes) > 0)
+					atomic_long_dec(&droid_lkm_devtmpfs_nodes);
+			} else if (err == -ENOENT) {
+				deleted = 1;
 			}
 		}
 	} else {
@@ -721,14 +724,6 @@ int droid_lkm_misc_devtmpfs_init(void)
 		return err;
 	}
 
-	err = droid_lkm_devtmpfs_ks.register_filesystem(&droid_lkm_devtmpfs_type);
-	if (err) {
-		droid_lkm_misc_err("devtmpfs: register failed: %d\n", err);
-		droid_lkm_misc_report("devtmpfs", "unsupported", "register failed");
-		goto out_unmount;
-	}
-	droid_lkm_devtmpfs_registered = true;
-
 	droid_lkm_devtmpfs_thread = kthread_run(droid_lkm_devtmpfs_thread_fn, NULL,
 						"ddevtmpfs");
 	if (IS_ERR(droid_lkm_devtmpfs_thread)) {
@@ -736,7 +731,7 @@ int droid_lkm_misc_devtmpfs_init(void)
 		droid_lkm_devtmpfs_thread = NULL;
 		droid_lkm_misc_err("devtmpfs: no thread: %d\n", err);
 		droid_lkm_misc_report("devtmpfs", "unsupported", "no thread");
-		goto out_unregister;
+		goto out_unmount;
 	}
 
 	err = ds_hook_install_guard(&droid_lkm_devtmpfs_add_hook, "device_add",
@@ -761,10 +756,20 @@ int droid_lkm_misc_devtmpfs_init(void)
 
 	droid_lkm_devtmpfs_populate();
 
-	scnprintf(detail, sizeof(detail), "%lu nodes, fs registered",
-		  droid_lkm_devtmpfs_nodes);
+	/* register after hooks + populate so mounts see the full tree immediately */
+	err = droid_lkm_devtmpfs_ks.register_filesystem(&droid_lkm_devtmpfs_type);
+	if (err) {
+		droid_lkm_misc_err("devtmpfs: register failed: %d\n", err);
+		droid_lkm_misc_report("devtmpfs", "unsupported", "register failed");
+		goto out_unhook_add;
+	}
+	droid_lkm_devtmpfs_registered = true;
+
+	scnprintf(detail, sizeof(detail), "%ld nodes, fs registered",
+		  atomic_long_read(&droid_lkm_devtmpfs_nodes));
 	droid_lkm_misc_report("devtmpfs", "ready", detail);
-	droid_lkm_misc_info("devtmpfs ready: %lu nodes\n", droid_lkm_devtmpfs_nodes);
+	droid_lkm_misc_info("devtmpfs ready: %ld nodes\n",
+			    atomic_long_read(&droid_lkm_devtmpfs_nodes));
 
 	return 0;
 
@@ -772,13 +777,22 @@ out_unhook_add:
 	droid_lkm_devtmpfs_unhook();
 out_stop:
 	droid_lkm_devtmpfs_stop_thread();
-out_unregister:
-	droid_lkm_devtmpfs_ks.unregister_filesystem(&droid_lkm_devtmpfs_type);
-	droid_lkm_devtmpfs_registered = false;
 out_unmount:
 	droid_lkm_devtmpfs_ks.kern_unmount(droid_lkm_devtmpfs_mnt);
 	droid_lkm_devtmpfs_mnt = NULL;
 	return err;
+}
+
+unsigned long droid_lkm_misc_devtmpfs_nodes_count(void)
+{
+	long n = atomic_long_read(&droid_lkm_devtmpfs_nodes);
+
+	return n > 0 ? (unsigned long)n : 0;
+}
+
+bool droid_lkm_misc_devtmpfs_is_ready(void)
+{
+	return READ_ONCE(droid_lkm_devtmpfs_registered);
 }
 
 /* drop the internal mount so the superblock can die and release the module ref */

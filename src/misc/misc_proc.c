@@ -24,6 +24,7 @@
 
 #include "misc.h"
 #include "misc_proc.h"
+#include "devtmpfs/devtmpfs.h"
 
 #define DROID_LKM_MISC_REPORT_SLOTS 24
 #define DROID_LKM_MISC_REPORT_NAME 28
@@ -79,24 +80,6 @@ void droid_lkm_misc_report(const char *name, const char *state, const char *deta
 		sizeof(droid_lkm_misc_report_slots[i].detail));
 
 	mutex_unlock(&droid_lkm_misc_report_lock);
-}
-
-unsigned int droid_lkm_misc_report_count(const char *state)
-{
-	unsigned int i, count = 0;
-
-	mutex_lock(&droid_lkm_misc_report_lock);
-
-	for (i = 0; i < DROID_LKM_MISC_REPORT_SLOTS; i++) {
-		if (!droid_lkm_misc_report_slots[i].used)
-			continue;
-		if (!strcmp(droid_lkm_misc_report_slots[i].state, state))
-			count++;
-	}
-
-	mutex_unlock(&droid_lkm_misc_report_lock);
-
-	return count;
 }
 
 ssize_t droid_lkm_misc_proc_read_text(char __user *ubuf, size_t count,
@@ -159,10 +142,18 @@ static int droid_lkm_misc_report_text(char *buf, int size)
 		if (len >= size - 1)
 			break;
 
-		len += scnprintf(buf + len, size - len, "%-24s %-14s %s\n",
-			droid_lkm_misc_report_slots[i].name,
-			droid_lkm_misc_report_slots[i].state,
-			droid_lkm_misc_report_slots[i].detail);
+		if (!strcmp(droid_lkm_misc_report_slots[i].name, "devtmpfs") &&
+		    droid_lkm_misc_devtmpfs_is_ready()) {
+			len += scnprintf(buf + len, size - len,
+				"%-24s %-14s %lu nodes, fs registered\n",
+				"devtmpfs", "ready",
+				droid_lkm_misc_devtmpfs_nodes_count());
+		} else {
+			len += scnprintf(buf + len, size - len, "%-24s %-14s %s\n",
+				droid_lkm_misc_report_slots[i].name,
+				droid_lkm_misc_report_slots[i].state,
+				droid_lkm_misc_report_slots[i].detail);
+		}
 	}
 
 	mutex_unlock(&droid_lkm_misc_report_lock);
