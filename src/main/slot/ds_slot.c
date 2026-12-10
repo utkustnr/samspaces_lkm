@@ -7,6 +7,10 @@
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/sched/signal.h>
+#include <linux/sched/task_stack.h>
+#ifdef CONFIG_COMPAT
+#include <linux/compat.h>
+#endif
 #include <linux/nsproxy.h>
 #include <linux/mm.h>
 #include <linux/fs.h>
@@ -165,9 +169,14 @@ static bool droid_lkm_gate_allow(void)
 static __nocfi noinline long droid_lkm_ipc_orig_call(droid_lkm_syscall_fn *orig,
 				    const struct pt_regs *regs)
 {
-	if (!orig || !*orig)
+	droid_lkm_syscall_fn fn = orig ? READ_ONCE(*orig) : NULL;
+	long ret;
+
+	if (!fn)
 		return -ENOSYS;
-	return (*orig)(regs);
+	ret = fn(regs);
+	asm volatile("" : "+r"(ret) : : "memory");
+	return ret;
 }
 
 /*
@@ -277,11 +286,111 @@ static unsigned long *droid_lkm_sys_call_table;
 static unsigned long *droid_lkm_compat_sys_call_table;
 static struct droid_lkm_slot_save droid_lkm_slot_saves[DROID_LKM_SLOT_SAVE_MAX];
 static int droid_lkm_slot_save_cnt;
+static bool droid_lkm_table_ro;
+
+#define DROID_LKM_NI_MAX 512
+
+static struct ds_hook droid_lkm_ni_hook;
+static unsigned long droid_lkm_ni_addr;
+static droid_lkm_syscall_fn droid_lkm_ni_tab64[DROID_LKM_NI_MAX];
+#ifdef CONFIG_COMPAT
+static struct ds_hook droid_lkm_ni32_hook;
+static unsigned long droid_lkm_ni32_addr;
+static droid_lkm_syscall_fn droid_lkm_ni_tab32[DROID_LKM_NI_MAX];
+#endif
+
+static int droid_lkm_ni_kp_pre(struct kprobe *p, struct pt_regs *regs)
+{
+	const struct pt_regs *sregs = (const struct pt_regs *)regs->regs[0];
+	droid_lkm_syscall_fn fn;
+	int scno;
+
+	(void)p;
+	if (within_module(hk_pac_strip(regs->regs[30]), THIS_MODULE))
+		return 0;
+	if (!droid_lkm_task_mm(current) || sregs != task_pt_regs(current))
+		return 0;
+	scno = sregs->syscallno;
+	if (scno < 0 || scno >= DROID_LKM_NI_MAX)
+		return 0;
+#ifdef CONFIG_COMPAT
+	if (is_compat_task())
+		fn = READ_ONCE(droid_lkm_ni_tab32[scno]);
+	else
+#endif
+		fn = READ_ONCE(droid_lkm_ni_tab64[scno]);
+	if (!fn)
+		return 0;
+	hk_regs_redirect(regs, (unsigned long)fn);
+	return 1;
+}
+
+#ifdef CONFIG_COMPAT
+static int droid_lkm_ni32_kp_pre(struct kprobe *p, struct pt_regs *regs)
+{
+	const struct pt_regs *sregs = (const struct pt_regs *)regs->regs[0];
+	droid_lkm_syscall_fn fn;
+	int scno;
+
+	(void)p;
+	if (within_module(hk_pac_strip(regs->regs[30]), THIS_MODULE))
+		return 0;
+	if (!droid_lkm_task_mm(current) || sregs != task_pt_regs(current) ||
+	    !is_compat_task())
+		return 0;
+	scno = sregs->syscallno;
+	if (scno < 0 || scno >= DROID_LKM_NI_MAX)
+		return 0;
+	fn = READ_ONCE(droid_lkm_ni_tab32[scno]);
+	if (!fn)
+		return 0;
+	hk_regs_redirect(regs, (unsigned long)fn);
+	return 1;
+}
+#endif
+
+static unsigned long droid_lkm_unwrap_stub(unsigned long addr)
+{
+	unsigned long cur = addr;
+	int i;
+
+	for (i = 0; i < 8 && hk_insn_addr_ok(cur); i++) {
+		u32 insn = 0;
+		unsigned long next;
+
+		if (sc_safe_read(&insn, (const void *)cur, sizeof(insn)))
+			return addr;
+		if (hk_insn_is_bti(insn)) {
+			cur += 4;
+			continue;
+		}
+		if ((insn & 0xFC000000u) != 0x14000000u)
+			return addr;
+		next = (unsigned long)((s64)cur +
+				       ((s64)(s32)((insn & 0x03FFFFFFu) << 6) >> 4));
+		if (!hk_insn_addr_ok(next))
+			return addr;
+		addr = next;
+		cur = next;
+	}
+	return addr;
+}
+
+static bool droid_lkm_is_ni_addr(unsigned long addr)
+{
+	unsigned long ni = droid_lkm_unwrap_stub(droid_lkm_sym("sys_ni_syscall"));
+	unsigned long ni64 =
+		droid_lkm_unwrap_stub(droid_lkm_sym("__arm64_sys_ni_syscall"));
+	unsigned long ni32 =
+		droid_lkm_unwrap_stub(droid_lkm_sym("__arm64_compat_sys_ni_syscall"));
+
+	return addr && (addr == ni || addr == ni64 || addr == ni32);
+}
 
 static int droid_lkm_slot_patch(unsigned long *tab, int nr, unsigned long fn,
 				unsigned long *orig_out)
 {
-	int i;
+	int i, ret;
 
 	if (!tab || nr < 0)
 		return -EINVAL;
@@ -300,7 +409,13 @@ static int droid_lkm_slot_patch(unsigned long *tab, int nr, unsigned long fn,
 	smp_wmb();
 	droid_lkm_slot_save_cnt++;
 
-	return droid_lkm_patch_write(&tab[nr], fn);
+	ret = droid_lkm_patch_write(&tab[nr], fn);
+	if (ret) {
+		droid_lkm_slot_save_cnt--;
+		if (orig_out)
+			WRITE_ONCE(*orig_out, 0);
+	}
+	return ret;
 }
 
 static void droid_lkm_slot_unpatch(unsigned long *tab, int nr)
@@ -366,6 +481,10 @@ static const char *droid_lkm_ipc_row_reason(const struct droid_lkm_ipc_slot *s)
 static void droid_lkm_slot_patch_ipc_compat(void)
 {
 	int patched = 0, i;
+#ifdef CONFIG_COMPAT
+	bool ni_queued[ARRAY_SIZE(droid_lkm_ipc_slots)] = { };
+	int ni_cnt = 0;
+#endif
 
 	if (!droid_lkm_compat_sys_call_table)
 		return;
@@ -383,13 +502,79 @@ static void droid_lkm_slot_patch_ipc_compat(void)
 				      droid_lkm_ipc_row_reason(s));
 			continue;
 		}
-		if (droid_lkm_ipc_attach(droid_lkm_compat_sys_call_table, s->nr32,
-					 (unsigned long)s->fn32, s->orig32,
-					 s->name))
-			continue;
-		droid_lkm_ipc32_patched[i] = true;
-		patched++;
+		if (!droid_lkm_table_ro && !ds_hook_kprobe_only()) {
+			if (!droid_lkm_ipc_attach(droid_lkm_compat_sys_call_table,
+						  s->nr32, (unsigned long)s->fn32,
+						  s->orig32, s->name)) {
+				droid_lkm_ipc32_patched[i] = true;
+				patched++;
+				continue;
+			}
+			droid_lkm_table_ro = true;
+		}
+#ifdef CONFIG_COMPAT
+		{
+			unsigned long cur = 0;
+
+			if (s->nr32 < 0 || s->nr32 >= DROID_LKM_NI_MAX ||
+			    sc_safe_read(&cur,
+					 &droid_lkm_compat_sys_call_table[s->nr32],
+					 sizeof(cur))) {
+				droid_lkm_warn("compat ipc %s slot %d: cannot route via ni_syscall kprobe\n",
+					       s->name, s->nr32);
+				continue;
+			}
+			cur = droid_lkm_unwrap_stub(cur);
+			if (!droid_lkm_is_ni_addr(cur) ||
+			    (droid_lkm_ni32_addr && droid_lkm_ni32_addr != cur)) {
+				droid_lkm_warn("compat ipc %s slot %d: cannot route via ni_syscall kprobe\n",
+					       s->name, s->nr32);
+				continue;
+			}
+			droid_lkm_ni32_addr = cur;
+			WRITE_ONCE(*s->orig32, (droid_lkm_syscall_fn)cur);
+			smp_wmb();
+			WRITE_ONCE(droid_lkm_ni_tab32[s->nr32], s->fn32);
+			ni_queued[i] = true;
+			ni_cnt++;
+		}
+#endif
 	}
+
+#ifdef CONFIG_COMPAT
+	if (ni_cnt) {
+		int ret = 0;
+
+		smp_wmb();
+		if (!droid_lkm_ni_hook.live ||
+		    droid_lkm_ni32_addr != droid_lkm_ni_addr) {
+			ret = ds_hook_install_kprobe_at(
+				&droid_lkm_ni32_hook, "compat_ni_syscall",
+				droid_lkm_ni32_addr, NULL,
+				droid_lkm_ni32_kp_pre, DS_HOOK_GUARD_CALLER,
+				NULL);
+		}
+		if (!ret) {
+			for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
+				if (!ni_queued[i])
+					continue;
+				droid_lkm_ipc32_patched[i] = true;
+				patched++;
+			}
+		} else {
+			for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
+				const struct droid_lkm_ipc_slot *s =
+					&droid_lkm_ipc_slots[i];
+
+				if (!ni_queued[i])
+					continue;
+				WRITE_ONCE(droid_lkm_ni_tab32[s->nr32], NULL);
+				WRITE_ONCE(*s->orig32, NULL);
+			}
+			droid_lkm_ni32_addr = 0;
+		}
+	}
+#endif
 
 	droid_lkm_info("compat ipc syscalls wired: %d/%zu\n", patched,
 		       ARRAY_SIZE(droid_lkm_ipc_slots));
@@ -397,7 +582,8 @@ static void droid_lkm_slot_patch_ipc_compat(void)
 
 static int droid_lkm_slot_patch_ipc(void)
 {
-	int patched = 0, skipped = 0, i;
+	bool ni_queued[ARRAY_SIZE(droid_lkm_ipc_slots)] = { };
+	int patched = 0, skipped = 0, ni_cnt = 0, i;
 
 	if (droid_lkm_skip_sysvipc) {
 		droid_lkm_info("skip_sysvipc=1, leave kernel entries alone\n");
@@ -406,6 +592,7 @@ static int droid_lkm_slot_patch_ipc(void)
 
 	for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
 		const struct droid_lkm_ipc_slot *s = &droid_lkm_ipc_slots[i];
+		unsigned long cur = 0;
 
 		if (droid_lkm_ipc_row_skipped(s)) {
 			droid_lkm_dbg("skip %s: %s\n", s->name,
@@ -413,11 +600,65 @@ static int droid_lkm_slot_patch_ipc(void)
 			skipped++;
 			continue;
 		}
-		if (droid_lkm_ipc_attach(droid_lkm_sys_call_table, s->nr,
-					 (unsigned long)s->fn, s->orig, s->name))
+		if (!droid_lkm_table_ro && !ds_hook_kprobe_only()) {
+			if (!droid_lkm_ipc_attach(droid_lkm_sys_call_table, s->nr,
+						  (unsigned long)s->fn, s->orig,
+						  s->name)) {
+				droid_lkm_ipc_patched[i] = true;
+				patched++;
+				continue;
+			}
+			droid_lkm_table_ro = true;
+		}
+
+		if (!droid_lkm_sys_call_table || s->nr < 0 ||
+		    s->nr >= DROID_LKM_NI_MAX ||
+		    sc_safe_read(&cur, &droid_lkm_sys_call_table[s->nr],
+				 sizeof(cur))) {
+			droid_lkm_warn("ipc %s slot %d: cannot route via ni_syscall kprobe\n",
+				       s->name, s->nr);
 			continue;
-		droid_lkm_ipc_patched[i] = true;
-		patched++;
+		}
+		cur = droid_lkm_unwrap_stub(cur);
+		if (!droid_lkm_is_ni_addr(cur) ||
+		    (droid_lkm_ni_addr && droid_lkm_ni_addr != cur)) {
+			droid_lkm_warn("ipc %s slot %d: cannot route via ni_syscall kprobe\n",
+				       s->name, s->nr);
+			continue;
+		}
+		droid_lkm_ni_addr = cur;
+		WRITE_ONCE(*s->orig, (droid_lkm_syscall_fn)cur);
+		WRITE_ONCE(droid_lkm_ni_tab64[s->nr], s->fn);
+		ni_queued[i] = true;
+		ni_cnt++;
+	}
+
+	if (ni_cnt) {
+		int ret;
+
+		smp_wmb();
+		ret = ds_hook_install_kprobe_at(
+			&droid_lkm_ni_hook, "sys_ni_syscall", droid_lkm_ni_addr,
+			NULL, droid_lkm_ni_kp_pre, DS_HOOK_GUARD_CALLER, NULL);
+		if (!ret) {
+			for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
+				if (!ni_queued[i])
+					continue;
+				droid_lkm_ipc_patched[i] = true;
+				patched++;
+			}
+		} else {
+			for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
+				const struct droid_lkm_ipc_slot *s =
+					&droid_lkm_ipc_slots[i];
+
+				if (!ni_queued[i])
+					continue;
+				WRITE_ONCE(droid_lkm_ni_tab64[s->nr], NULL);
+				WRITE_ONCE(*s->orig, NULL);
+			}
+			droid_lkm_ni_addr = 0;
+		}
 	}
 
 	droid_lkm_info("ipc syscalls wired: %d/%zu, %d left to the running kernel\n",
@@ -450,6 +691,10 @@ static droid_lkm_syscall_fn droid_lkm_orig_unshare;
 static droid_lkm_syscall_fn droid_lkm_orig_reboot;
 static droid_lkm_syscall_fn droid_lkm_orig_clone;
 static droid_lkm_syscall_fn droid_lkm_orig_clone3;
+static struct ds_hook droid_lkm_unshare_hook;
+static struct ds_hook droid_lkm_reboot_hook;
+static struct ds_hook droid_lkm_clone_hook;
+static struct ds_hook droid_lkm_clone3_hook;
 
 static unsigned long __nocfi droid_lkm_sc_resolve(const char *name)
 {
@@ -717,6 +962,17 @@ static __nocfi noinline struct nsproxy *droid_lkm_cnn_call(unsigned long flags,
 	return nsp;
 }
 
+static __nocfi noinline struct nsproxy *droid_lkm_cnn_direct(unsigned long flags,
+					     struct task_struct *tsk,
+					     struct user_namespace *user_ns,
+					     struct fs_struct *fs)
+{
+	if (!READ_ONCE(droid_lkm_cnn_orig))
+		return ERR_PTR(-ENOSYS);
+	ds_hook_enter(&droid_lkm_cnn_hook);
+	return droid_lkm_cnn_call(flags, tsk, user_ns, fs);
+}
+
 __nocfi noinline struct nsproxy *droid_lkm_cnn_wrap(unsigned long flags,
 					     struct task_struct *tsk,
 					     struct user_namespace *user_ns,
@@ -879,7 +1135,8 @@ __nocfi noinline int droid_lkm_cn_wrap(unsigned long flags, struct task_struct *
 	}
 
 	if (!(inner & DROID_LKM_NS_FLAGS)) {
-		priv = droid_lkm_cnn_orig(0, tsk, droid_lkm_current_user_ns(), droid_lkm_task_fs(tsk));
+		priv = droid_lkm_cnn_direct(0, tsk, droid_lkm_current_user_ns(),
+					    droid_lkm_task_fs(tsk));
 		if (IS_ERR(priv)) {
 			droid_lkm_pidns_put(new_pid);
 			droid_lkm_ipcns_put(new_ipc);
@@ -1004,7 +1261,7 @@ static __nocfi noinline long droid_lkm_unshare_legacy(const struct pt_regs *regs
 	return ret;
 }
 
-static __nocfi noinline long droid_lkm_sys_unshare(const struct pt_regs *regs)
+static __nocfi noinline long droid_lkm_unshare_body(const struct pt_regs *regs)
 {
 	unsigned long flags = regs->regs[0];
 	long ret;
@@ -1047,10 +1304,19 @@ static __nocfi noinline long droid_lkm_sys_unshare(const struct pt_regs *regs)
 	return ret;
 }
 
+static DROID_LKM_ENTRY __nocfi noinline long
+droid_lkm_sys_unshare(const struct pt_regs *regs)
+{
+	long ret = droid_lkm_unshare_body(regs);
+
+	asm volatile("" : "+r"(ret) : : "memory");
+	return ret;
+}
+
 bool droid_lkm_slot_skip_sysvipc(void) { return droid_lkm_skip_sysvipc; }
 bool droid_lkm_slot_no_fake_ns(void) { return droid_lkm_no_fake_ns; }
 
-static __nocfi noinline long droid_lkm_sys_reboot(const struct pt_regs *regs)
+static __nocfi noinline long droid_lkm_reboot_body(const struct pt_regs *regs)
 {
 	int magic1 = (int)regs->regs[0];
 	int magic2 = (int)regs->regs[1];
@@ -1072,6 +1338,15 @@ static __nocfi noinline long droid_lkm_sys_reboot(const struct pt_regs *regs)
 
 	send_sig(SIGKILL, current, 1);
 	return 0;
+}
+
+static DROID_LKM_ENTRY __nocfi noinline long
+droid_lkm_sys_reboot(const struct pt_regs *regs)
+{
+	long ret = droid_lkm_reboot_body(regs);
+
+	asm volatile("" : "+r"(ret) : : "memory");
+	return ret;
 }
 
 static int droid_lkm_nsproxy_hook_install(void)
@@ -1150,8 +1425,8 @@ __nocfi noinline int droid_lkm_clone_ctx_enter(unsigned long flags,
 		}
 	}
 
-	ctx->priv = droid_lkm_cnn_orig(0, current, droid_lkm_current_user_ns(),
-				       droid_lkm_task_fs(current));
+	ctx->priv = droid_lkm_cnn_direct(0, current, droid_lkm_current_user_ns(),
+					 droid_lkm_task_fs(current));
 	if (IS_ERR(ctx->priv)) {
 		droid_lkm_pidns_put(new_pid);
 		droid_lkm_ipcns_put(new_ipc);
@@ -1176,7 +1451,8 @@ __nocfi noinline void droid_lkm_clone_ctx_leave(struct droid_lkm_clone_ctx *ctx)
 	if (!ctx->priv)
 		return;
 
-	priv2 = droid_lkm_cnn_orig(0, current, droid_lkm_current_user_ns(), droid_lkm_task_fs(current));
+	priv2 = droid_lkm_cnn_direct(0, current, droid_lkm_current_user_ns(),
+				     droid_lkm_task_fs(current));
 	if (IS_ERR(priv2)) {
 		droid_lkm_nsproxy_set_pid_ns_for_children(
 			droid_lkm_task_nsproxy(current),
@@ -1215,7 +1491,7 @@ static __nocfi noinline bool droid_lkm_clone_ns_ready(unsigned long flags)
 	       droid_lkm_ks.switch_task_namespaces && droid_lkm_gate_allow();
 }
 
-static __nocfi noinline long droid_lkm_sys_clone(const struct pt_regs *regs)
+static __nocfi noinline long droid_lkm_clone_body(const struct pt_regs *regs)
 {
 	struct droid_lkm_clone_ctx ctx;
 	struct pt_regs tmp;
@@ -1240,7 +1516,16 @@ static __nocfi noinline long droid_lkm_sys_clone(const struct pt_regs *regs)
 	return ret;
 }
 
-static __nocfi noinline long droid_lkm_sys_clone3(const struct pt_regs *regs)
+static DROID_LKM_ENTRY __nocfi noinline long
+droid_lkm_sys_clone(const struct pt_regs *regs)
+{
+	long ret = droid_lkm_clone_body(regs);
+
+	asm volatile("" : "+r"(ret) : : "memory");
+	return ret;
+}
+
+static __nocfi noinline long droid_lkm_clone3_body(const struct pt_regs *regs)
 {
 	void __user *uargs = (void __user *)regs->regs[0];
 	size_t usize = (size_t)regs->regs[1];
@@ -1283,24 +1568,127 @@ static __nocfi noinline long droid_lkm_sys_clone3(const struct pt_regs *regs)
 	return ret;
 }
 
+static DROID_LKM_ENTRY __nocfi noinline long
+droid_lkm_sys_clone3(const struct pt_regs *regs)
+{
+	long ret = droid_lkm_clone3_body(regs);
+
+	asm volatile("" : "+r"(ret) : : "memory");
+	return ret;
+}
+
+static int droid_lkm_unshare_kp_pre(struct kprobe *p, struct pt_regs *regs)
+{
+	const struct pt_regs *sregs = (const struct pt_regs *)regs->regs[0];
+
+	(void)p;
+	if (within_module(hk_pac_strip(regs->regs[30]), THIS_MODULE))
+		return 0;
+	if (!droid_lkm_task_mm(current) || sregs != task_pt_regs(current))
+		return 0;
+	if (!(sregs->regs[0] & (CLONE_NEWPID | CLONE_NEWIPC | CLONE_SYSVSEM)))
+		return 0;
+	hk_regs_redirect(regs, (unsigned long)droid_lkm_sys_unshare);
+	return 1;
+}
+
+static int droid_lkm_reboot_kp_pre(struct kprobe *p, struct pt_regs *regs)
+{
+	const struct pt_regs *sregs = (const struct pt_regs *)regs->regs[0];
+	int magic1, magic2;
+
+	(void)p;
+	if (within_module(hk_pac_strip(regs->regs[30]), THIS_MODULE))
+		return 0;
+	if (!droid_lkm_task_mm(current) || sregs != task_pt_regs(current))
+		return 0;
+	if (!droid_lkm_pidns_is_ours(task_active_pid_ns(current)))
+		return 0;
+	magic1 = (int)sregs->regs[0];
+	magic2 = (int)sregs->regs[1];
+	if (magic1 != LINUX_REBOOT_MAGIC1 ||
+	    (magic2 != LINUX_REBOOT_MAGIC2 && magic2 != LINUX_REBOOT_MAGIC2A &&
+	     magic2 != LINUX_REBOOT_MAGIC2B && magic2 != LINUX_REBOOT_MAGIC2C))
+		return 0;
+	hk_regs_redirect(regs, (unsigned long)droid_lkm_sys_reboot);
+	return 1;
+}
+
+static int droid_lkm_clone_kp_pre(struct kprobe *p, struct pt_regs *regs)
+{
+	const struct pt_regs *sregs = (const struct pt_regs *)regs->regs[0];
+
+	(void)p;
+	if (within_module(hk_pac_strip(regs->regs[30]), THIS_MODULE))
+		return 0;
+	if (!droid_lkm_task_mm(current) || sregs != task_pt_regs(current))
+		return 0;
+	if (!(sregs->regs[0] & droid_lkm_clone_ns_mask()))
+		return 0;
+	hk_regs_redirect(regs, (unsigned long)droid_lkm_sys_clone);
+	return 1;
+}
+
+static int droid_lkm_slot_entry_install(struct ds_hook *h, int nr,
+					const char *sym, void *fn,
+					kprobe_pre_handler_t pre, void **orig)
+{
+	unsigned long target = 0;
+	int ret;
+
+	if (!droid_lkm_table_ro && !ds_hook_kprobe_only()) {
+		ret = droid_lkm_slot_patch(droid_lkm_sys_call_table, nr,
+					   (unsigned long)fn,
+					   (unsigned long *)orig);
+		if (!ret)
+			return 0;
+		droid_lkm_table_ro = true;
+		droid_lkm_warn("%s slot %d refused the write (%d), switching syscall slots to kprobe\n",
+			       sym, nr, ret);
+	}
+
+	if (droid_lkm_sys_call_table &&
+	    sc_safe_read(&target, &droid_lkm_sys_call_table[nr], sizeof(target)))
+		target = 0;
+	if (!target)
+		target = droid_lkm_sym(sym);
+	target = droid_lkm_unwrap_stub(target);
+	if (!target)
+		return -ENODATA;
+
+	return ds_hook_install_kprobe_at(h, sym, target, fn, pre,
+					 DS_HOOK_GUARD_CALLER, orig);
+}
+
+static void droid_lkm_slot_entry_remove(struct ds_hook *h, int nr)
+{
+	if (h->live)
+		ds_hook_remove(h);
+	droid_lkm_slot_unpatch(droid_lkm_sys_call_table, nr);
+}
+
 static int droid_lkm_clone_slot_install(void)
 {
 	int ret;
 
-	ret = droid_lkm_slot_patch(droid_lkm_sys_call_table, __NR_clone,
-		       (unsigned long)droid_lkm_sys_clone,
-		       (unsigned long *)&droid_lkm_orig_clone);
+	ret = droid_lkm_slot_entry_install(&droid_lkm_clone_hook, __NR_clone,
+					   "__arm64_sys_clone",
+					   (void *)droid_lkm_sys_clone,
+					   droid_lkm_clone_kp_pre,
+					   (void **)&droid_lkm_orig_clone);
 	if (ret) {
 		droid_lkm_warn("cannot patch clone slot: %d\n", ret);
 		return ret;
 	}
 
-	ret = droid_lkm_slot_patch(droid_lkm_sys_call_table, __NR_clone3,
-		       (unsigned long)droid_lkm_sys_clone3,
-		       (unsigned long *)&droid_lkm_orig_clone3);
+	ret = droid_lkm_slot_entry_install(&droid_lkm_clone3_hook, __NR_clone3,
+					   "__arm64_sys_clone3",
+					   (void *)droid_lkm_sys_clone3, NULL,
+					   (void **)&droid_lkm_orig_clone3);
 	if (ret) {
 		droid_lkm_warn("cannot patch clone3 slot: %d\n", ret);
-		droid_lkm_slot_unpatch(droid_lkm_sys_call_table, __NR_clone);
+		droid_lkm_slot_entry_remove(&droid_lkm_clone_hook, __NR_clone);
+		droid_lkm_orig_clone = NULL;
 		return ret;
 	}
 
@@ -1364,20 +1752,25 @@ int droid_lkm_slot_init(void)
 		return ret;
 	}
 
-	ret = droid_lkm_slot_patch(droid_lkm_sys_call_table, __NR_unshare,
-		       (unsigned long)droid_lkm_sys_unshare,
-		       (unsigned long *)&droid_lkm_orig_unshare);
+	ret = droid_lkm_slot_entry_install(&droid_lkm_unshare_hook, __NR_unshare,
+					   "__arm64_sys_unshare",
+					   (void *)droid_lkm_sys_unshare,
+					   droid_lkm_unshare_kp_pre,
+					   (void **)&droid_lkm_orig_unshare);
 	if (ret) {
 		droid_lkm_err("cannot patch unshare slot: %d\n", ret);
 		goto err_sc;
 	}
 
-	ret = droid_lkm_slot_patch(droid_lkm_sys_call_table, __NR_reboot,
-		       (unsigned long)droid_lkm_sys_reboot,
-		       (unsigned long *)&droid_lkm_orig_reboot);
+	ret = droid_lkm_slot_entry_install(&droid_lkm_reboot_hook, __NR_reboot,
+					   "__arm64_sys_reboot",
+					   (void *)droid_lkm_sys_reboot,
+					   droid_lkm_reboot_kp_pre,
+					   (void **)&droid_lkm_orig_reboot);
 	if (ret) {
 		droid_lkm_err("cannot patch reboot slot: %d\n", ret);
-		droid_lkm_slot_unpatch(droid_lkm_sys_call_table, __NR_unshare);
+		droid_lkm_slot_entry_remove(&droid_lkm_unshare_hook, __NR_unshare);
+		droid_lkm_orig_unshare = NULL;
 		goto err_sc;
 	}
 
@@ -1423,6 +1816,19 @@ void droid_lkm_slot_exit(void)
 		droid_lkm_cn_hooked = false;
 	}
 
+#ifdef CONFIG_COMPAT
+	if (droid_lkm_ni32_hook.live)
+		ds_hook_remove(&droid_lkm_ni32_hook);
+#endif
+	if (droid_lkm_ni_hook.live)
+		ds_hook_remove(&droid_lkm_ni_hook);
+#ifdef CONFIG_COMPAT
+	memset(droid_lkm_ni_tab32, 0, sizeof(droid_lkm_ni_tab32));
+	droid_lkm_ni32_addr = 0;
+#endif
+	memset(droid_lkm_ni_tab64, 0, sizeof(droid_lkm_ni_tab64));
+	droid_lkm_ni_addr = 0;
+
 	for (i = 0; i < ARRAY_SIZE(droid_lkm_ipc_slots); i++) {
 		const struct droid_lkm_ipc_slot *s = &droid_lkm_ipc_slots[i];
 
@@ -1437,22 +1843,23 @@ void droid_lkm_slot_exit(void)
 		}
 	}
 
-	if (droid_lkm_orig_clone3) {
-		droid_lkm_slot_unpatch(droid_lkm_sys_call_table, __NR_clone3);
+	if (droid_lkm_orig_clone3 || droid_lkm_clone3_hook.live) {
+		droid_lkm_slot_entry_remove(&droid_lkm_clone3_hook, __NR_clone3);
 		droid_lkm_orig_clone3 = NULL;
 	}
-	if (droid_lkm_orig_clone) {
-		droid_lkm_slot_unpatch(droid_lkm_sys_call_table, __NR_clone);
+	if (droid_lkm_orig_clone || droid_lkm_clone_hook.live) {
+		droid_lkm_slot_entry_remove(&droid_lkm_clone_hook, __NR_clone);
 		droid_lkm_orig_clone = NULL;
 	}
-	if (droid_lkm_orig_reboot) {
-		droid_lkm_slot_unpatch(droid_lkm_sys_call_table, __NR_reboot);
+	if (droid_lkm_orig_reboot || droid_lkm_reboot_hook.live) {
+		droid_lkm_slot_entry_remove(&droid_lkm_reboot_hook, __NR_reboot);
 		droid_lkm_orig_reboot = NULL;
 	}
-	if (droid_lkm_orig_unshare) {
-		droid_lkm_slot_unpatch(droid_lkm_sys_call_table, __NR_unshare);
+	if (droid_lkm_orig_unshare || droid_lkm_unshare_hook.live) {
+		droid_lkm_slot_entry_remove(&droid_lkm_unshare_hook, __NR_unshare);
 		droid_lkm_orig_unshare = NULL;
 	}
+	droid_lkm_table_ro = false;
 	sc_exit();
 }
 
