@@ -378,6 +378,7 @@ __nocfi noinline struct ipc_namespace *samspaces_lkm_ipcns_create(void)
 	atomic_inc(&samspaces_lkm_ipcns_child_cnt);
 	spin_unlock_irq(&samspaces_lkm_ipcns_lock);
 
+	samspaces_lkm_keepalive_pin();
 	samspaces_lkm_dbg("ipcns %p created inum=%u\n", ns, ns->ns.inum);
 	return ns;
 

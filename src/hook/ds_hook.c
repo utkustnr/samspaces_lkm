@@ -319,7 +319,7 @@ int ds_hook_install_kprobe(struct ds_hook *h, const char *sym,
 	h->name = sym;
 
 	ret = ds_hook_route_install(h, sym, wrap, DS_HOOK_KPROBE,
-				    DS_HOOK_GUARD_TASK, orig);
+				    DS_HOOK_GUARD_CALLER, orig);
 	if (ret) {
 		ds_hook_warn("hook %s: kprobe route failed %d\n", sym, ret);
 		return ret;
@@ -395,7 +395,8 @@ int ds_hook_install_slot(struct ds_hook *h, void **slot, const void *repl,
 	if (!h || !slot || !repl || !sym || !wrap)
 		return -EINVAL;
 	if (ds_hook_kprobe_only())
-		return ds_hook_install(h, sym, wrap, orig);
+		return ds_hook_install_guard(h, sym, wrap,
+					     DS_HOOK_GUARD_CALLER, orig);
 	/* the old value has to be read before the write replaces it */
 	old = READ_ONCE(*(unsigned long *)slot);
 	memset(h, 0, sizeof(*h));
@@ -425,13 +426,14 @@ int ds_hook_install_slot(struct ds_hook *h, void **slot, const void *repl,
 		     sym, ret, field, hk_va_level(field), hk_va_writable(field),
 		     hk_va_to_pa(field));
 
-	return ds_hook_install(h, sym, wrap, orig);
+	return ds_hook_install_guard(h, sym, wrap, DS_HOOK_GUARD_CALLER, orig);
 }
 
 int ds_hook_install_critical(struct ds_hook *h, const char *sym,
 			     const char *wrap, void **orig)
 {
-	int ret = ds_hook_install(h, sym, wrap, orig);
+	int ret = ds_hook_install_guard(h, sym, wrap, DS_HOOK_GUARD_CALLER,
+					orig);
 
 	if (ret)
 		ds_hook_critical_missing = true;

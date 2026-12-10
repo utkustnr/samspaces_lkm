@@ -3,6 +3,7 @@
  * Copyright (C) 2026 dere3046
  */
 
+#include <linux/atomic.h>
 #include <linux/pid.h>
 #include <linux/pid_namespace.h>
 #include <linux/ns_common.h>
@@ -67,6 +68,7 @@ struct samspaces_lkm_pidns_entry {
 
 static LIST_HEAD(samspaces_lkm_pidns_list);
 static DEFINE_SPINLOCK(samspaces_lkm_pidns_lock);
+static atomic_t samspaces_lkm_pidns_cnt = ATOMIC_INIT(0);
 
 static struct task_struct *samspaces_lkm_reaper_task;
 
@@ -127,7 +129,7 @@ bool samspaces_lkm_pidns_is_ours(struct pid_namespace *ns)
 	unsigned long flags;
 	bool found;
 
-	if (!ns || ns == &init_pid_ns)
+	if (!ns || ns == &init_pid_ns || !atomic_read(&samspaces_lkm_pidns_cnt))
 		return false;
 
 	spin_lock_irqsave(&samspaces_lkm_pidns_lock, flags);
@@ -193,8 +195,10 @@ __nocfi noinline struct pid_namespace *samspaces_lkm_pidns_create(struct pid_nam
 
 	spin_lock_irq(&samspaces_lkm_pidns_lock);
 	list_add_tail(&e->node, &samspaces_lkm_pidns_list);
+	atomic_inc(&samspaces_lkm_pidns_cnt);
 	spin_unlock_irq(&samspaces_lkm_pidns_lock);
 
+	samspaces_lkm_keepalive_pin();
 	samspaces_lkm_dbg("pidns %p created level=%u inum=%u\n", ns, level,
 		      samspaces_lkm_pidns_ns(ns)->inum);
 	return ns;
@@ -274,7 +278,7 @@ bool samspaces_lkm_any_task_ns_refs(void)
 	struct task_struct *p, *t;
 	bool found = false;
 
-	if (!samspaces_lkm_layout_trusted())
+	if (!samspaces_lkm_layout_trusted() || !samspaces_lkm_ks.init_task)
 		return false;
 
 	rcu_read_lock();
@@ -306,7 +310,7 @@ void samspaces_lkm_reset_task_ns_refs(void)
 {
 	struct task_struct *p, *t;
 
-	if (!samspaces_lkm_layout_trusted())
+	if (!samspaces_lkm_layout_trusted() || !samspaces_lkm_ks.init_task)
 		return;
 
 	rcu_read_lock();
@@ -346,29 +350,47 @@ void samspaces_lkm_reset_task_ns_refs(void)
 }
 
 static bool samspaces_lkm_keepalive_held;
+static DEFINE_SPINLOCK(samspaces_lkm_keepalive_lock);
+
+void samspaces_lkm_reaper_wake(void);
 
 void samspaces_lkm_keepalive_pin(void)
 {
-	if (samspaces_lkm_keepalive_held)
-		return;
+	unsigned long flags;
+	bool pinned = false;
 
-	if (try_module_get(THIS_MODULE)) {
-		samspaces_lkm_keepalive_held = true;
+	spin_lock_irqsave(&samspaces_lkm_keepalive_lock, flags);
+	if (!samspaces_lkm_keepalive_held && try_module_get(THIS_MODULE)) {
+		WRITE_ONCE(samspaces_lkm_keepalive_held, true);
+		pinned = true;
+	}
+	spin_unlock_irqrestore(&samspaces_lkm_keepalive_lock, flags);
+
+	if (pinned) {
 		samspaces_lkm_dbg("keepalive: pinned, rmmod will -EBUSY\n");
+		samspaces_lkm_reaper_wake();
 	}
 }
 
 void samspaces_lkm_keepalive_sync(void)
 {
 	bool busy = samspaces_lkm_pidns_busy() || samspaces_lkm_ipcns_busy();
+	unsigned long flags;
+	bool released = false;
 
 	if (busy) {
 		samspaces_lkm_keepalive_pin();
 		return;
 	}
 
+	spin_lock_irqsave(&samspaces_lkm_keepalive_lock, flags);
 	if (samspaces_lkm_keepalive_held) {
-		samspaces_lkm_keepalive_held = false;
+		WRITE_ONCE(samspaces_lkm_keepalive_held, false);
+		released = true;
+	}
+	spin_unlock_irqrestore(&samspaces_lkm_keepalive_lock, flags);
+
+	if (released) {
 		samspaces_lkm_dbg("keepalive: released\n");
 		module_put(THIS_MODULE);
 	}
@@ -376,10 +398,18 @@ void samspaces_lkm_keepalive_sync(void)
 
 void samspaces_lkm_keepalive_release(void)
 {
+	unsigned long flags;
+	bool released = false;
+
+	spin_lock_irqsave(&samspaces_lkm_keepalive_lock, flags);
 	if (samspaces_lkm_keepalive_held) {
-		samspaces_lkm_keepalive_held = false;
-		module_put(THIS_MODULE);
+		WRITE_ONCE(samspaces_lkm_keepalive_held, false);
+		released = true;
 	}
+	spin_unlock_irqrestore(&samspaces_lkm_keepalive_lock, flags);
+
+	if (released)
+		module_put(THIS_MODULE);
 }
 
 static struct ns_common *samspaces_lkm_pidns_get_active(struct task_struct *task)
@@ -562,9 +592,10 @@ static __nocfi noinline void samspaces_lkm_pidns_do_zap(struct pid_namespace *ns
 
 	do {
 		rc = samspaces_lkm_ks.kernel_wait4(-1, NULL, __WALL, NULL);
-	} while (rc != -ECHILD);
+	} while ((rc > 0 || rc == -EINTR || rc == -ERESTARTSYS) &&
+		 !kthread_should_stop());
 
-	for (rounds = 0; rounds < 500; rounds++) {
+	for (rounds = 0; rounds < 500 && !kthread_should_stop(); rounds++) {
 		if (samspaces_lkm_pidns_pid_allocated(ns) == 0)
 			break;
 		msleep(10);
@@ -587,11 +618,25 @@ static int samspaces_lkm_zap_fn(void *unused)
 	}
 
 	while (!kthread_should_stop()) {
-		wait_event_interruptible_timeout(samspaces_lkm_zap_wq,
-						 !list_empty(&samspaces_lkm_zap_list) ||
-						 samspaces_lkm_task_ipc_deferred_pending() ||
-						 kthread_should_stop(),
-						 HZ / 4);
+		if (!READ_ONCE(samspaces_lkm_keepalive_held)) {
+			wait_event_interruptible(
+				samspaces_lkm_zap_wq,
+				!list_empty(&samspaces_lkm_zap_list) ||
+				samspaces_lkm_task_ipc_deferred_pending() ||
+				READ_ONCE(samspaces_lkm_keepalive_held) ||
+				kthread_should_stop());
+			if (list_empty(&samspaces_lkm_zap_list) &&
+			    !samspaces_lkm_task_ipc_deferred_pending() &&
+			    !kthread_should_stop())
+				continue;
+		} else {
+			wait_event_interruptible_timeout(
+				samspaces_lkm_zap_wq,
+				!list_empty(&samspaces_lkm_zap_list) ||
+				samspaces_lkm_task_ipc_deferred_pending() ||
+				kthread_should_stop(),
+				HZ);
+		}
 
 		for (;;) {
 			unsigned long flags;
@@ -611,7 +656,8 @@ static int samspaces_lkm_zap_fn(void *unused)
 
 		samspaces_lkm_task_ipc_deferred_run();
 
-		samspaces_lkm_keepalive_sync();
+		if (!kthread_should_stop())
+			samspaces_lkm_keepalive_sync();
 	}
 
 	return 0;
@@ -768,6 +814,7 @@ __nocfi noinline void samspaces_lkm_pidns_exit(void)
 		}
 		e = list_first_entry(&samspaces_lkm_pidns_list, struct samspaces_lkm_pidns_entry, node);
 		list_del_init(&e->node);
+		atomic_dec(&samspaces_lkm_pidns_cnt);
 		spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
 
 		if (samspaces_lkm_ns_stashed(samspaces_lkm_pidns_ns(e->ns)) ||

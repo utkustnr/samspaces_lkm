@@ -804,15 +804,19 @@ static int samspaces_lkm_nsproxy_release_hooks_install(void)
 {
 	int ret;
 
-	ret = ds_hook_install(&samspaces_lkm_switch_hook, "switch_task_namespaces",
-			      "samspaces_lkm_switch_wrap",
-			      (void **)&samspaces_lkm_switch_orig);
+	ret = ds_hook_install_guard(&samspaces_lkm_switch_hook,
+				    "switch_task_namespaces",
+				    "samspaces_lkm_switch_wrap",
+				    DS_HOOK_GUARD_CALLER,
+				    (void **)&samspaces_lkm_switch_orig);
 	if (ret)
 		return ret;
 
-	ret = ds_hook_install(&samspaces_lkm_exit_ns_hook, "exit_task_namespaces",
-			      "samspaces_lkm_exit_ns_wrap",
-			      (void **)&samspaces_lkm_exit_ns_orig);
+	ret = ds_hook_install_guard(&samspaces_lkm_exit_ns_hook,
+				    "exit_task_namespaces",
+				    "samspaces_lkm_exit_ns_wrap",
+				    DS_HOOK_GUARD_CALLER,
+				    (void **)&samspaces_lkm_exit_ns_orig);
 	if (ret) {
 		ds_hook_remove(&samspaces_lkm_switch_hook);
 		samspaces_lkm_switch_orig = NULL;
