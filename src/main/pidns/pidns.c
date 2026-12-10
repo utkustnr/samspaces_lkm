@@ -549,13 +549,20 @@ int samspaces_lkm_pidns_reboot(struct pid_namespace *ns, int cmd)
 		return -EINVAL;
 	}
 
-	if (samspaces_lkm_pidns_child_reaper(ns)) {
-		struct task_struct *reaper = samspaces_lkm_pidns_child_reaper(ns);
+	rcu_read_lock();
+	{
+		struct task_struct *reaper = READ_ONCE(
+			*(struct task_struct **)((char *)ns +
+				samspaces_lkm_layout_off(SAMSPACES_LKM_F_PID_NS_CHILD_REAPER)));
 
-		send_sig(SIGKILL, reaper, 1);
-		samspaces_lkm_info("pidns %p reboot=%d, reaper %d killed\n", ns,
-			samspaces_lkm_pidns_reboot_value(ns), samspaces_lkm_task_pid(reaper));
+		if (reaper) {
+			send_sig(SIGKILL, reaper, 1);
+			samspaces_lkm_info("pidns %p reboot=%d, reaper %d killed\n", ns,
+				samspaces_lkm_pidns_reboot_value(ns),
+				samspaces_lkm_task_pid(reaper));
+		}
 	}
+	rcu_read_unlock();
 	return 0;
 }
 

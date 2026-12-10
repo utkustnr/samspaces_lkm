@@ -356,7 +356,7 @@ static bool ds_anchor_pid(struct ds_compat_layout *l, unsigned long init_struct_
 static bool ds_anchor_find_task(unsigned long base, unsigned long win,
 				u32 pid_off, u32 comm_off, pid_t pid, u32 *off)
 {
-	unsigned long cand, cv;
+	unsigned long cand;
 	u32 p, tgid;
 	char comm[16];
 	u32 i;
@@ -370,9 +370,9 @@ static bool ds_anchor_find_task(unsigned long base, unsigned long win,
 		    !ds_anchor_rd32(cand + pid_off + 4, &tgid) ||
 		    p != (u32)pid || tgid != (u32)pid)
 			continue;
-		if (!ds_anchor_rd64(cand + comm_off, &cv))
+		if (copy_from_kernel_nofault(comm, (void *)(cand + comm_off),
+					     sizeof(comm)))
 			continue;
-		memcpy(comm, &cv, 8);
 		if (!comm[0] || !memchr(comm, 0, sizeof(comm)))
 			continue;
 		if (found && at != i)

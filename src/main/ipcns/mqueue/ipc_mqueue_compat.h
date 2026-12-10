@@ -84,6 +84,10 @@ extern typeof(&get_next_ino) samspaces_lkm_p_get_next_ino;
 extern typeof(&vfs_mkobj) samspaces_lkm_p_vfs_mkobj;
 extern typeof(&fs_context_for_mount) samspaces_lkm_p_fs_context_for_mount;
 extern typeof(&get_tree_keyed) samspaces_lkm_p_get_tree_keyed;
+extern struct dentry *(*samspaces_lkm_p_d_alloc)(struct dentry *parent,
+						 const struct qstr *name);
+extern struct dentry *(*samspaces_lkm_p_d_lookup)(const struct dentry *parent,
+						  const struct qstr *name);
 /*
  * rlimit ucounts. 5.10 does not have the machinery at all (no
  * current_ucounts(), no UCOUNT_RLIMIT_MSGQUEUE, get_ucounts and put_ucounts are

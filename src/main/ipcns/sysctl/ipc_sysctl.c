@@ -365,12 +365,6 @@ static struct ctl_table_root samspaces_lkm_ipc_set_root = {
 
 __nocfi noinline bool samspaces_lkm_ipc_sysctls_setup(struct ipc_namespace *ns)
 {
-	/* 6.12 dropped the table argument, install the shape the kernel calls */
-	SAMSPACES_LKM_SET_HOOK(samspaces_lkm_ipc_set_root.permissions, samspaces_lkm_ipc_permissions);
-	if (samspaces_lkm_caps.ctl_takes_table)
-		SAMSPACES_LKM_SET_HOOK(samspaces_lkm_ipc_set_root.set_ownership, samspaces_lkm_ipc_set_ownership_compat);
-	else
-		SAMSPACES_LKM_SET_HOOK(samspaces_lkm_ipc_set_root.set_ownership, samspaces_lkm_ipc_set_ownership);
 	struct ctl_table *tbl;
 	int i;
 
@@ -380,6 +374,15 @@ __nocfi noinline bool samspaces_lkm_ipc_sysctls_setup(struct ipc_namespace *ns)
 	if (!samspaces_lkm_ipc_sysctl_fields_ok()) {
 		samspaces_lkm_warn("ipc sysctls refused: the running kernel's layout does not place ipc_namespace.ipc_set\n");
 		return false;
+	}
+
+	/* 6.12 dropped the table argument; initialize root hooks once during host setup */
+	if (!samspaces_lkm_ipc_set_root.permissions) {
+		if (samspaces_lkm_caps.ctl_takes_table)
+			SAMSPACES_LKM_SET_HOOK(samspaces_lkm_ipc_set_root.set_ownership, samspaces_lkm_ipc_set_ownership_compat);
+		else
+			SAMSPACES_LKM_SET_HOOK(samspaces_lkm_ipc_set_root.set_ownership, samspaces_lkm_ipc_set_ownership);
+		SAMSPACES_LKM_SET_HOOK(samspaces_lkm_ipc_set_root.permissions, samspaces_lkm_ipc_permissions);
 	}
 
 	samspaces_lkm_setup_sysctl_set_fn(SAMSPACES_LKM_NS_IPC_SET(ns),

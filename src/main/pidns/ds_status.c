@@ -107,7 +107,7 @@ static __nocfi noinline int samspaces_lkm_ns_block(char *buf, size_t size,
 
 			len += scnprintf(buf + len, size - len, "\t%d", nr);
 		}
-		if (len >= size)
+		if (len >= (int)size - 1)
 			return -ENOSPC;
 	}
 

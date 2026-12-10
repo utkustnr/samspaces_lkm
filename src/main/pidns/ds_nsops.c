@@ -20,6 +20,7 @@
 #include "ds.h"
 #include "ds_ksym.h"
 #include "ds_shapes.h"
+#include "ds_ipcns.h"
 #include "ds_nsops.h"
 #include "ds_pidns.h"
 
@@ -36,7 +37,8 @@ static struct user_namespace *samspaces_lkm_pidns_ns_owner(struct ns_common *ns)
 
 static struct user_namespace *samspaces_lkm_ipcns_ns_owner(struct ns_common *ns)
 {
-	return container_of(ns, struct ipc_namespace, ns)->user_ns;
+	return samspaces_lkm_ipcns_user_ns((struct ipc_namespace *)(
+		(char *)ns - samspaces_lkm_ipcns_off(SAMSPACES_LKM_F_IPC_NS_NS)));
 }
 
 struct samspaces_lkm_ns_ops_alias {

@@ -141,9 +141,10 @@ static struct samspaces_devtmpfs_req *samspaces_devtmpfs_requests;
 /* mount setup against teardown, so a release cannot kill the superblock mid mount */
 static DEFINE_MUTEX(samspaces_devtmpfs_lock);
 
-static struct dentry *samspaces_devtmpfs_public_mount(struct file_system_type *fs_type,
-						      int flags, const char *dev_name,
-						      void *data)
+static SAMSPACES_DEVTMPFS_ENTRY struct dentry *
+samspaces_devtmpfs_public_mount(struct file_system_type *fs_type,
+				int flags, const char *dev_name,
+				void *data)
 {
 	struct super_block *s;
 	struct dentry *root;
@@ -322,6 +323,8 @@ static int samspaces_devtmpfs_parent(const char *name, bool create,
 					/* mark as kernel-created inode */
 					d_inode(next)->i_private = &samspaces_devtmpfs_thread;
 			}
+		} else if (!d_is_dir(next)) {
+			err = -ENOTDIR;
 		}
 		inode_unlock(d_inode(parent));
 
@@ -363,7 +366,7 @@ static int samspaces_devtmpfs_handle_create(const char *nodename, umode_t mode,
 					      d_inode(parent), dentry,
 					      mode, dev->devt);
 	if (!err) {
-		struct iattr newattrs;
+		struct iattr newattrs = {};
 
 		newattrs.ia_mode = mode;
 		newattrs.ia_uid = uid;
@@ -464,7 +467,7 @@ static int samspaces_devtmpfs_handle_remove(const char *nodename, struct device 
 							STATX_TYPE | STATX_MODE,
 							AT_STATX_SYNC_AS_STAT);
 		if (!err && samspaces_devtmpfs_mynode(dev, d_inode(dentry), &stat)) {
-			struct iattr newattrs;
+			struct iattr newattrs = {};
 
 			/*
 			 * before unlinking this node, reset permissions

@@ -179,6 +179,7 @@ struct mqueue_inode_info {
 	struct ext_wait_queue e_wait_q[2];
 
 	unsigned long qsize; /* size of queue in memory (sum of all msgs) */
+	bool accounted;
 };
 
 static struct file_system_type mqueue_fs_type;
@@ -346,6 +347,7 @@ static __nocfi noinline struct inode *mqueue_get_inode(struct super_block *sb,
 		info->notify_user_ns = NULL;
 		info->qsize = 0;
 		info->ucounts = NULL;	/* set when all is ok */
+		info->accounted = false;
 		info->msg_tree = RB_ROOT;
 		info->msg_tree_rightmost = NULL;
 		info->node_cache = NULL;
@@ -416,6 +418,7 @@ static __nocfi noinline struct inode *mqueue_get_inode(struct super_block *sb,
 			}
 			spin_unlock(&mq_lock);
 		}
+		info->accounted = true;
 	} else if (S_ISDIR(mode)) {
 		inc_nlink(inode);
 		/* Some things misbehave if size == 0 on a directory */
@@ -563,19 +566,24 @@ static void mqueue_evict_inode(struct inode *inode)
 		free_msg(msg);
 	}
 
-	if (info->ucounts) {
-		unsigned long mq_bytes, mq_treesize;
+	if (info->accounted) {
+		unsigned long mq_bytes = 0;
 
-		/* Total amount of bytes accounted for the mqueue */
-		mq_treesize = info->attr.mq_maxmsg * sizeof(struct msg_msg) +
-			min_t(unsigned int, info->attr.mq_maxmsg, MQ_PRIO_MAX) *
-			sizeof(struct posix_msg_tree_node);
+		if (info->ucounts) {
+			unsigned long mq_treesize;
 
-		mq_bytes = mq_treesize + (info->attr.mq_maxmsg *
-					  info->attr.mq_msgsize);
+			/* Total amount of bytes accounted for the mqueue */
+			mq_treesize = info->attr.mq_maxmsg * sizeof(struct msg_msg) +
+				min_t(unsigned int, info->attr.mq_maxmsg, MQ_PRIO_MAX) *
+				sizeof(struct posix_msg_tree_node);
+
+			mq_bytes = mq_treesize + (info->attr.mq_maxmsg *
+						  info->attr.mq_msgsize);
+		}
 
 		spin_lock(&mq_lock);
-		samspaces_lkm_mq_ucounts_uncharge(info->ucounts, mq_bytes);
+		if (info->ucounts)
+			samspaces_lkm_mq_ucounts_uncharge(info->ucounts, mq_bytes);
 		/*
 		 * get_ns_from_inode() ensures that the
 		 * (ipc_ns = sb->s_fs_info) is either a valid ipc_ns
@@ -585,8 +593,11 @@ static void mqueue_evict_inode(struct inode *inode)
 		if (ipc_ns)
 			samspaces_lkm_mq_scalar(ipc_ns, SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_COUNT)--;
 		spin_unlock(&mq_lock);
-		put_ucounts(info->ucounts);
-		info->ucounts = NULL;
+		if (info->ucounts) {
+			put_ucounts(info->ucounts);
+			info->ucounts = NULL;
+		}
+		info->accounted = false;
 	}
 	if (ipc_ns)
 		samspaces_lkm_ipcns_put(ipc_ns);
@@ -939,26 +950,18 @@ static __nocfi noinline struct dentry *samspaces_lkm_mq_lookup(struct dentry *ba
 	};
 	struct dentry *d;
 
-	static struct dentry *(*alloc)(struct dentry *, const struct qstr *);
-	static struct dentry *(*lookup)(const struct dentry *,
-					const struct qstr *);
-
-	if (!alloc)
-		alloc = (void *)samspaces_lkm_sym("d_alloc");
-	if (!alloc)
+	if (!samspaces_lkm_p_d_alloc)
 		return ERR_PTR(-ENOSYS);
 
-	if (!lookup)
-		lookup = (void *)samspaces_lkm_sym("d_lookup");
 	/* an existing queue already has a positive dentry */
-	if (lookup) {
-		d = lookup(base, &q);
+	if (samspaces_lkm_p_d_lookup) {
+		d = samspaces_lkm_p_d_lookup(base, &q);
 		if (d)
 			return d;
 	}
 
 	/* d_alloc is not exported on 6.18 */
-	d = alloc(base, &q);
+	d = samspaces_lkm_p_d_alloc(base, &q);
 	if (!d)
 		return ERR_PTR(-ENOMEM);
 

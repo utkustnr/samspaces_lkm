@@ -15,7 +15,7 @@
 #include <linux/mm.h>
 #include <linux/fs.h>
 #include <linux/pid_namespace.h>
-#include <linux/pid_namespace.h>
+#include <linux/rcupdate.h>
 #include <linux/reboot.h>
 #include <linux/string.h>
 #include <asm/ptrace.h>
@@ -39,7 +39,7 @@
 struct samspaces_lkm_clone_ctx;
 __nocfi noinline int samspaces_lkm_clone_ctx_enter(unsigned long flags, struct samspaces_lkm_clone_ctx *ctx);
 __nocfi noinline void samspaces_lkm_clone_ctx_leave(struct samspaces_lkm_clone_ctx *ctx);
-__nocfi noinline struct nsproxy *samspaces_lkm_cnn_wrap(unsigned long flags, struct task_struct *tsk, struct user_namespace *user_ns, struct fs_struct *fs);
+SAMSPACES_LKM_ENTRY __nocfi noinline struct nsproxy *samspaces_lkm_cnn_wrap(unsigned long flags, struct task_struct *tsk, struct user_namespace *user_ns, struct fs_struct *fs);
 SAMSPACES_LKM_ENTRY __nocfi noinline int samspaces_lkm_cn_wrap(unsigned long flags, struct task_struct *tsk);
 
 typedef long (*samspaces_lkm_syscall_fn)(const struct pt_regs *regs);
@@ -106,18 +106,28 @@ static bool samspaces_lkm_world_task(struct task_struct *t)
 
 static bool samspaces_lkm_is_droidspaces(void)
 {
-	const char *exe = NULL;
+	struct mm_struct *mm;
+	struct file *exe_file;
+	bool match = false;
 
-	if ((samspaces_lkm_task_flags(current) & PF_KTHREAD) ||
-	    !samspaces_lkm_task_mm(current))
+	if (samspaces_lkm_task_flags(current) & PF_KTHREAD)
+		return false;
+	mm = samspaces_lkm_task_mm(current);
+	if (!mm)
 		return false;
 	if (strncmp(samspaces_lkm_task_comm(current), "droidspaces", 11) != 0 &&
 	    strcmp(samspaces_lkm_task_comm(current), "[ds-monitor]") != 0)
 		return false;
 
-	if (samspaces_lkm_task_mm(current)->exe_file)
-		exe = samspaces_lkm_task_mm(current)->exe_file->f_path.dentry->d_name.name;
-	return exe && strstr(exe, "droidspaces") != NULL;
+	rcu_read_lock();
+	exe_file = rcu_dereference(mm->exe_file);
+	if (exe_file && exe_file->f_path.dentry) {
+		const char *exe = exe_file->f_path.dentry->d_name.name;
+
+		match = exe && strstr(exe, "droidspaces") != NULL;
+	}
+	rcu_read_unlock();
+	return match;
 }
 
 static bool samspaces_lkm_gate_enabled;
@@ -181,7 +191,7 @@ static __nocfi noinline long samspaces_lkm_ipc_orig_call(samspaces_lkm_syscall_f
  */
 #define SAMSPACES_LKM_IPC_THUNK(name)						\
 	static samspaces_lkm_syscall_fn samspaces_lkm_orig_##name;			\
-	static long samspaces_lkm_thunk_##name(const struct pt_regs *regs)		\
+	static SAMSPACES_LKM_ENTRY long samspaces_lkm_thunk_##name(const struct pt_regs *regs) \
 	{									\
 		if (samspaces_lkm_gate_allow())					\
 			return __arm64_sys_##name(regs);			\
@@ -195,7 +205,7 @@ static __nocfi noinline long samspaces_lkm_ipc_orig_call(samspaces_lkm_syscall_f
 #ifdef CONFIG_COMPAT
 #define SAMSPACES_LKM_IPC_THUNK32(name, sym32)					\
 	static samspaces_lkm_syscall_fn samspaces_lkm_orig32_##name;			\
-	static long samspaces_lkm_thunk32_##name(const struct pt_regs *regs)	\
+	static SAMSPACES_LKM_ENTRY long samspaces_lkm_thunk32_##name(const struct pt_regs *regs) \
 	{									\
 		if (samspaces_lkm_gate_allow())					\
 			return __arm64_##sym32(regs);				\
@@ -863,7 +873,7 @@ static __nocfi noinline struct nsproxy *samspaces_lkm_cnn_direct(unsigned long f
 	return samspaces_lkm_cnn_call(flags, tsk, user_ns, fs);
 }
 
-__nocfi noinline struct nsproxy *samspaces_lkm_cnn_wrap(unsigned long flags,
+SAMSPACES_LKM_ENTRY __nocfi noinline struct nsproxy *samspaces_lkm_cnn_wrap(unsigned long flags,
 					     struct task_struct *tsk,
 					     struct user_namespace *user_ns,
 					     struct fs_struct *fs)

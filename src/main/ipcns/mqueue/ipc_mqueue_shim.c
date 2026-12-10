@@ -214,6 +214,10 @@ typeof(&get_next_ino) samspaces_lkm_p_get_next_ino;
 typeof(&vfs_mkobj) samspaces_lkm_p_vfs_mkobj;
 typeof(&fs_context_for_mount) samspaces_lkm_p_fs_context_for_mount;
 typeof(&get_tree_keyed) samspaces_lkm_p_get_tree_keyed;
+struct dentry *(*samspaces_lkm_p_d_alloc)(struct dentry *parent,
+					  const struct qstr *name);
+struct dentry *(*samspaces_lkm_p_d_lookup)(const struct dentry *parent,
+					   const struct qstr *name);
 struct sock *(*samspaces_lkm_p_netlink_getsockbyfilp)(struct file *filp);
 struct sock *(*samspaces_lkm_p_netlink_getsockbyfd)(int fd);
 typeof(&netlink_attachskb) samspaces_lkm_p_netlink_attachskb;
@@ -235,6 +239,8 @@ typeof(&get_compat_sigevent) samspaces_lkm_p_get_compat_sigevent;
 __nocfi noinline struct ucounts *samspaces_lkm_mq_ucounts_get(void)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 11, 0)
+	if (!samspaces_lkm_ks.ucounts_put)
+		return NULL;
 	if (samspaces_lkm_ks.ucounts_get)
 		return samspaces_lkm_ks.ucounts_get(current_ucounts());
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
@@ -458,6 +464,10 @@ int samspaces_lkm_mqueue_shim_init(void)
 	SAMSPACES_LKM_MQ_RESOLVE(samspaces_lkm_p_fs_context_for_mount,
 			     "fs_context_for_mount");
 	SAMSPACES_LKM_MQ_RESOLVE(samspaces_lkm_p_get_tree_keyed, "get_tree_keyed");
+	samspaces_lkm_p_d_alloc =
+		(typeof(samspaces_lkm_p_d_alloc))samspaces_lkm_sym("d_alloc");
+	samspaces_lkm_p_d_lookup =
+		(typeof(samspaces_lkm_p_d_lookup))samspaces_lkm_sym("d_lookup");
 	/*
 	 * 6.18 renamed netlink_getsockbyfilp to netlink_getsockbyfd with the
 	 * same signature, so the newer name is asked first and the old one

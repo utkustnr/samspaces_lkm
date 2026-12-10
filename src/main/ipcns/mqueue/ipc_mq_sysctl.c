@@ -186,21 +186,23 @@ static struct ctl_table_root set_root = {
 
 bool samspaces_lkm_setup_mq_sysctls(struct ipc_namespace *ns)
 {
-	/* 6.12 dropped the table argument, install the shape the kernel calls */
-	SAMSPACES_LKM_SET_HOOK(set_root.permissions, mq_permissions);
-	if (samspaces_lkm_caps.ctl_takes_table)
-		SAMSPACES_LKM_SET_HOOK(set_root.set_ownership, mq_set_ownership_compat);
-	else
-		SAMSPACES_LKM_SET_HOOK(set_root.set_ownership, mq_set_ownership);
 	struct ctl_table *tbl;
 
-	
 	if (!samspaces_lkm_sysctl_ready())
 		return true;
 
 	if (!samspaces_lkm_mq_sysctl_fields_ok()) {
 		samspaces_lkm_warn("mqueue sysctls refused: the running kernel's layout does not place ipc_namespace.mq_set\n");
 		return false;
+	}
+
+	/* 6.12 dropped the table argument; initialize root hooks once during host setup */
+	if (!set_root.permissions) {
+		if (samspaces_lkm_caps.ctl_takes_table)
+			SAMSPACES_LKM_SET_HOOK(set_root.set_ownership, mq_set_ownership_compat);
+		else
+			SAMSPACES_LKM_SET_HOOK(set_root.set_ownership, mq_set_ownership);
+		SAMSPACES_LKM_SET_HOOK(set_root.permissions, mq_permissions);
 	}
 
 	samspaces_lkm_sysctl_setup_set(SAMSPACES_LKM_NS_MQ_SET(ns), &set_root, set_is_seen);

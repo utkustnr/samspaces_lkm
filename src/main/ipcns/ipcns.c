@@ -151,7 +151,8 @@ static __nocfi noinline void ds_free_ipc_ns(struct ipc_namespace *ns);
 
 static struct ipc_namespace *to_ipc_ns(struct ns_common *ns)
 {
-	return container_of(ns, struct ipc_namespace, ns);
+	return (struct ipc_namespace *)((char *)ns -
+		samspaces_lkm_ipcns_off(SAMSPACES_LKM_F_IPC_NS_NS));
 }
 
 static void samspaces_lkm_ipcns_destroy_ids(struct ipc_namespace *ns)
@@ -545,9 +546,21 @@ struct ipc_namespace *samspaces_lkm_ipcns_task_ns(struct task_struct *task)
 
 static struct ns_common *samspaces_lkm_ipcns_get_task(struct task_struct *task)
 {
-	struct ipc_namespace *ns = samspaces_lkm_ipcns_get(samspaces_lkm_ipcns_task_ns(task));
+	struct ipc_namespace *ns = NULL;
+	struct nsproxy *nsproxy;
 
-	return ns ? &ns->ns : NULL;
+	task_lock(task);
+	nsproxy = samspaces_lkm_task_nsproxy(task);
+	if (nsproxy)
+		ns = samspaces_lkm_nsproxy_ipc_ns(nsproxy);
+	if (!ns)
+		ns = samspaces_lkm_ipcns_host;
+	ns = samspaces_lkm_ipcns_get_not_zero(ns);
+	task_unlock(task);
+
+	return ns ? (struct ns_common *)samspaces_lkm_ipcns_field(
+			    ns, SAMSPACES_LKM_F_IPC_NS_NS)
+		  : NULL;
 }
 
 static void samspaces_lkm_ipcns_put_common(struct ns_common *ns)
@@ -558,6 +571,7 @@ static void samspaces_lkm_ipcns_put_common(struct ns_common *ns)
 static int samspaces_lkm_ipcns_install(struct nsset *nsset, struct ns_common *new)
 {
 	struct nsproxy *nsproxy = nsset->nsproxy;
+	struct ipc_namespace *old_ipc;
 	struct ipc_namespace *ns = to_ipc_ns(new);
 
 	samspaces_lkm_dbg("setns(ipc): %s[%d] -> ns=%p\n",
@@ -568,7 +582,11 @@ static int samspaces_lkm_ipcns_install(struct nsset *nsset, struct ns_common *ne
 	    !ns_capable(nsset->cred->user_ns, CAP_SYS_ADMIN))
 		return -EPERM;
 
+	old_ipc = samspaces_lkm_nsproxy_ipc_ns(nsproxy);
+	samspaces_lkm_ipcns_get(ns);
 	samspaces_lkm_nsproxy_set_ipc_ns(nsproxy, ns);
+	if (old_ipc && samspaces_lkm_ipcns_is_ours(old_ipc))
+		samspaces_lkm_ipcns_put(old_ipc);
 	return 0;
 }
 

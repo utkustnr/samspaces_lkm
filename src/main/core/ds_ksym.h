@@ -47,6 +47,7 @@ struct ipc_ids;
 struct inode;
 struct dentry;
 struct dentry_operations;
+struct qstr;
 struct list_lru;
 struct kmem_cache;
 struct rw_semaphore;
@@ -120,6 +121,9 @@ struct samspaces_lkm_ksym {
 	void (*mnt_drop_write)(struct vfsmount *mnt);
 	struct dentry *(*lookup_one_len)(const char *name, struct dentry *base,
 					 int len);
+	struct dentry *(*lookup_one_qstr_excl)(const struct qstr *name,
+					       struct dentry *base,
+					       unsigned int flags);
 	int (*get_tree_nodev)(struct fs_context *fc,
 			      int (*fill_super)(struct super_block *sb,
 						struct fs_context *fc));
@@ -307,6 +311,7 @@ struct user_namespace *samspaces_lkm_get_user_ns(struct user_namespace *ns);
 	X(mnt_want_write, "mnt_want_write") \
 	X(mnt_drop_write, "mnt_drop_write") \
 	X(lookup_one_len, "lookup_one_len") \
+	X(lookup_one_qstr_excl, "lookup_one_qstr_excl") \
 	X(get_tree_nodev, "get_tree_nodev") \
 	X(security_ipc_permission, "security_ipc_permission") \
 	X(security_mmap_file, "security_mmap_file") \
