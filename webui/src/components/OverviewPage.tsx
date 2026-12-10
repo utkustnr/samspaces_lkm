@@ -96,7 +96,7 @@ export function OverviewPage({
       m === 'samspaces_lkm'
         ? snapshot.loaded
         : m === 'samspaces_devtmpfs'
-          ? !snapshot.hasDevtmpfsKo || snapshot.devtmpfsLoaded
+          ? !snapshot.hasDevtmpfsKo || snapshot.devtmpfsLoaded || snapshot.meta.devtmpfsFs
           : true
     );
   const displayKmi = snapshot.meta.kmi || parsedSaved.kmi || snapshot.kmis[0] || 'unknown';
@@ -253,18 +253,24 @@ export function OverviewPage({
               ? { text: dict.badges.active, cls: 'chip-ok' }
               : { text: dict.badges.partial, cls: 'chip-muted' }
         },
-        ...(snapshot.hasDevtmpfsKo || snapshot.devtmpfsLoaded
+        ...(snapshot.hasDevtmpfsKo || snapshot.devtmpfsLoaded || snapshot.meta.devtmpfsFs
           ? [
               {
                 title: dict.subsystems.devtmpfs,
                 sub: snapshot.devtmpfsLoaded
                   ? snapshot.devtmpfsStatus || (zh ? '已加载' : 'loaded')
-                  : zh
-                    ? '未加载'
-                    : 'not loaded',
+                  : snapshot.meta.devtmpfsFs
+                    ? zh
+                      ? '内核自带支持'
+                      : 'kernel built-in'
+                    : zh
+                      ? '未加载'
+                      : 'not loaded',
                 badge: snapshot.devtmpfsLoaded
                   ? { text: dict.badges.loaded, cls: 'chip-ok' }
-                  : { text: dict.badges.unloaded, cls: 'chip-muted' },
+                  : snapshot.meta.devtmpfsFs
+                    ? { text: dict.badges.kernel, cls: 'chip-info' }
+                    : { text: dict.badges.unloaded, cls: 'chip-muted' },
                 canUnload: snapshot.devtmpfsLoaded
               }
             ]

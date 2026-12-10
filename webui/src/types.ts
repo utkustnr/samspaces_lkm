@@ -86,6 +86,7 @@ export interface StatusMeta {
   blocked: boolean;
   insmodMark: boolean;
   mqueueFs: boolean;
+  devtmpfsFs: boolean;
 }
 
 export interface StatusSnapshot {

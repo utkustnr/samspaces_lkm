@@ -249,7 +249,8 @@ export function parseStatusOutput(rawText: string): StatusSnapshot {
       auto: metaKv.auto === '1',
       blocked: metaKv.blocked === '1',
       insmodMark: metaKv.insmod_mark === '1',
-      mqueueFs: metaKv.mqueue_fs === '1'
+      mqueueFs: metaKv.mqueue_fs === '1',
+      devtmpfsFs: metaKv.devtmpfs_fs === '1'
     },
     kmis: kmis.length ? kmis : metaKv.kmi ? [metaKv.kmi] : [],
     kos,

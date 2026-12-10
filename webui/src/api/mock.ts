@@ -81,7 +81,8 @@ function makeScenarioSnapshot(key: ScenarioKey): StatusSnapshot {
         auto: true,
         blocked: false,
         insmodMark: false,
-        mqueueFs: true
+        mqueueFs: true,
+        devtmpfsFs: true
       },
       kmis: ['android16-6.12'],
       kos: ['samspaces_lkm.ko', 'samspaces_devtmpfs.ko'],
@@ -105,7 +106,8 @@ function makeScenarioSnapshot(key: ScenarioKey): StatusSnapshot {
         auto: true,
         blocked: false,
         insmodMark: false,
-        mqueueFs: false
+        mqueueFs: false,
+        devtmpfsFs: false
       },
       kmis: ['android16-6.12'],
       kos: ['samspaces_lkm.ko', 'samspaces_devtmpfs.ko'],
@@ -167,7 +169,8 @@ function makeScenarioSnapshot(key: ScenarioKey): StatusSnapshot {
         auto: false,
         blocked: false,
         insmodMark: false,
-        mqueueFs: false
+        mqueueFs: false,
+        devtmpfsFs: false
       },
       kmis: ['android15-6.6'],
       kos: ['samspaces_lkm.ko'],
@@ -214,7 +217,8 @@ function makeScenarioSnapshot(key: ScenarioKey): StatusSnapshot {
         auto: false,
         blocked: false,
         insmodMark: false,
-        mqueueFs: false
+        mqueueFs: false,
+        devtmpfsFs: false
       },
       kmis: ['android12-5.10', 'android13-5.10'],
       kos: ['samspaces_lkm.ko'],
@@ -238,7 +242,8 @@ function makeScenarioSnapshot(key: ScenarioKey): StatusSnapshot {
         auto: false,
         blocked: false,
         insmodMark: false,
-        mqueueFs: false
+        mqueueFs: false,
+        devtmpfsFs: false
       },
       kmis: ['android16-6.12'],
       kos: ['samspaces_lkm.ko', 'samspaces_devtmpfs.ko'],
@@ -261,7 +266,8 @@ function makeScenarioSnapshot(key: ScenarioKey): StatusSnapshot {
       auto: true,
       blocked: true,
       insmodMark: false,
-      mqueueFs: false
+      mqueueFs: false,
+      devtmpfsFs: false
     },
     kmis: ['android16-6.12'],
     kos: ['samspaces_lkm.ko', 'samspaces_devtmpfs.ko'],
@@ -345,6 +351,7 @@ class MockBackend {
 
     snap.loaded = conf.modules.includes('samspaces_lkm');
     snap.devtmpfsLoaded = snap.hasDevtmpfsKo && conf.modules.includes('samspaces_devtmpfs');
+    snap.meta.devtmpfsFs = snap.devtmpfsLoaded;
     snap.devtmpfsStatus = snap.devtmpfsLoaded ? '701 nodes, fs registered' : '';
     snap.activeMainParams = parsedMain;
     snap.activeDevtmpfsParams = kvToObj(conf.samspaces_devtmpfs, {});
@@ -364,6 +371,7 @@ class MockBackend {
   unloadDevtmpfs() {
     const snap = this.cache[this.scenario];
     snap.devtmpfsLoaded = false;
+    snap.meta.devtmpfsFs = false;
     snap.devtmpfsStatus = '';
     snap.activeDevtmpfsParams = {};
     this.moduleLogs.push('11-21 00:50:10 [ctl] samspaces_devtmpfs unloaded');

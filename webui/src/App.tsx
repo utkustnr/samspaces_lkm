@@ -306,7 +306,9 @@ export function App() {
         m === 'samspaces_lkm'
           ? Boolean(snapshot?.loaded)
           : m === 'samspaces_devtmpfs'
-            ? !snapshot?.hasDevtmpfsKo || Boolean(snapshot?.devtmpfsLoaded)
+            ? !snapshot?.hasDevtmpfsKo ||
+              Boolean(snapshot?.devtmpfsLoaded) ||
+              Boolean(snapshot?.meta.devtmpfsFs)
             : true
       );
     if (allTargetLoaded) {

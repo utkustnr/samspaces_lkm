@@ -59,7 +59,10 @@ export function ParamsPage({
   const hasAnySelected = modMainEnabled || (snapshot.hasDevtmpfsKo && modDevtmpfsEnabled);
   const allSelectedLoaded =
     (!modMainEnabled || snapshot.loaded) &&
-    (!snapshot.hasDevtmpfsKo || !modDevtmpfsEnabled || snapshot.devtmpfsLoaded);
+    (!snapshot.hasDevtmpfsKo ||
+      !modDevtmpfsEnabled ||
+      snapshot.devtmpfsLoaded ||
+      snapshot.meta.devtmpfsFs);
   const availText = zh ? `${availCount} 个可用模块` : `${availCount} available`;
   const multiKmi = snapshot.kmis.length > 1;
 
