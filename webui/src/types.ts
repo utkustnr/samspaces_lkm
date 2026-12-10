@@ -30,7 +30,7 @@ export interface ParamSpec {
 
 export interface ExtraParam {
   id: number;
-  mod: 'droid_lkm' | 'droid_lkm_misc';
+  mod: 'samspaces_lkm' | 'samspaces_devtmpfs';
   key: string;
   val: string;
 }
@@ -105,18 +105,19 @@ export interface StatusSnapshot {
   kmis: string[];
   kos: string[];
   loaded: boolean;
-  miscLoaded: boolean;
-  hasMiscKo: boolean;
+  devtmpfsLoaded: boolean;
+  hasDevtmpfsKo: boolean;
+  devtmpfsStatus: string;
   savedConfigText: string;
   activeMainParams: Record<string, string>;
-  activeMiscParams: Record<string, string>;
+  activeDevtmpfsParams: Record<string, string>;
   features: FeaturesData | null;
 }
 
 export interface SavedConfigMap {
   kmi: string;
   modules: string[];
-  droid_lkm: string;
-  droid_lkm_misc: string;
+  samspaces_lkm: string;
+  samspaces_devtmpfs: string;
   raw: Record<string, string>;
 }

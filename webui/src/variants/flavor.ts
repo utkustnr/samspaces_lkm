@@ -14,7 +14,7 @@ import type {
 } from '../types';
 
 export function getCompiledFlavor(): BuildFlavor {
-  return typeof __PHDROID_FLAVOR__ === 'string' ? __PHDROID_FLAVOR__ : 'auto';
+  return typeof __SAMSPACES_FLAVOR__ === 'string' ? __SAMSPACES_FLAVOR__ : 'auto';
 }
 
 export function isBuildLockedFlavor(): boolean {

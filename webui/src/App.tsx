@@ -17,7 +17,8 @@ import {
   saveConfigText,
   setAutoBoot,
   setMockFlavor,
-  setMockScenario
+  setMockScenario,
+  unloadDevtmpfs
 } from './api/bridge';
 import { parseSavedConfig } from './api/parser';
 import { LogsIcon, OverviewIcon, PaletteIcon, ParamsIcon, RefreshIcon, ThemeIcon } from './components/Icons';
@@ -83,13 +84,13 @@ function showToast(message: string) {
 
 export function App() {
   const native = isNativeHost();
-  const [lang, setLang] = useState<Lang>(() => (readStored('phdroid_lang') === 'zh' ? 'zh' : 'en'));
+  const [lang, setLang] = useState<Lang>(() => (readStored('samspaces_lang') === 'zh' ? 'zh' : 'en'));
   const [theme, setThemeState] = useState<ThemeMode>(() => {
-    const stored = readStored('phdroid_theme');
+    const stored = readStored('samspaces_theme');
     return stored === 'dark' || stored === 'light' ? stored : 'auto';
   });
   const [seedColor, setSeedColor] = useState<string>(
-    () => readStored('phdroid_seed_color') || DEFAULT_SEED_COLOR
+    () => readStored('samspaces_seed_color') || DEFAULT_SEED_COLOR
   );
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -105,7 +106,7 @@ export function App() {
 
   const [selectedKmi, setSelectedKmi] = useState('');
   const [modMainEnabled, setModMainEnabled] = useState(true);
-  const [modMiscEnabled, setModMiscEnabled] = useState(true);
+  const [modDevtmpfsEnabled, setModDevtmpfsEnabled] = useState(true);
   const [formMain, setFormMain] = useState<Record<string, string>>(() =>
     defaultStore(PARAMS_SCHEMA.common.concat(PARAMS_SCHEMA.diag))
   );
@@ -115,23 +116,23 @@ export function App() {
   const [moduleLogs, setModuleLogs] = useState<string[]>([]);
   const [dmesgLogs, setDmesgLogs] = useState<string[]>([]);
   const [logSearch, setLogSearch] = useState('');
-  const [onlyPhdroid, setOnlyPhdroid] = useState(true);
+  const [onlySamspaces, setOnlySamspaces] = useState(true);
   const [onlyWarnErr, setOnlyWarnErr] = useState(false);
 
   const dict = getLangStrings(lang);
 
   useEffect(() => {
     setTheme(theme);
-    writeStored('phdroid_theme', theme);
+    writeStored('samspaces_theme', theme);
   }, [theme]);
 
   useEffect(() => {
     setColorScheme(seedColor);
-    writeStored('phdroid_seed_color', seedColor);
+    writeStored('samspaces_seed_color', seedColor);
   }, [seedColor]);
 
   useEffect(() => {
-    writeStored('phdroid_lang', lang);
+    writeStored('samspaces_lang', lang);
   }, [lang]);
 
   const effectiveFlavor = useMemo(
@@ -160,7 +161,7 @@ export function App() {
       const nextExtras: ExtraParam[] = [];
 
       const parseTokens = (
-        mod: 'droid_lkm' | 'droid_lkm_misc',
+        mod: 'samspaces_lkm' | 'samspaces_devtmpfs',
         line: string,
         known: Set<string>,
         target: Record<string, string>
@@ -181,8 +182,8 @@ export function App() {
           });
       };
 
-      parseTokens('droid_lkm', parsed.droid_lkm, mainKnown, mainDefs);
-      parseTokens('droid_lkm_misc', parsed.droid_lkm_misc, new Set(), {});
+      parseTokens('samspaces_lkm', parsed.samspaces_lkm, mainKnown, mainDefs);
+      parseTokens('samspaces_devtmpfs', parsed.samspaces_devtmpfs, new Set(), {});
 
       const hasMultiKmi = snap.kmis.length > 1;
       const nextKmi = hasMultiKmi
@@ -193,9 +194,9 @@ export function App() {
 
       const hasMods = parsed.modules.length > 0;
       setSelectedKmi(nextKmi);
-      setModMainEnabled(hasMods ? parsed.modules.includes('droid_lkm') : true);
-      setModMiscEnabled(
-        snap.hasMiscKo && (hasMods ? parsed.modules.includes('droid_lkm_misc') : true)
+      setModMainEnabled(hasMods ? parsed.modules.includes('samspaces_lkm') : true);
+      setModDevtmpfsEnabled(
+        snap.hasDevtmpfsKo && (hasMods ? parsed.modules.includes('samspaces_devtmpfs') : true)
       );
       setFormMain(harmonizeMainParams(mainDefs, backends));
       setExtraParams(nextExtras);
@@ -234,10 +235,10 @@ export function App() {
 
   const previewText = useMemo(() => {
     const mods: string[] = [];
-    if (modMainEnabled) mods.push('droid_lkm');
-    if (snapshot?.hasMiscKo && modMiscEnabled) mods.push('droid_lkm_misc');
+    if (modMainEnabled) mods.push('samspaces_lkm');
+    if (snapshot?.hasDevtmpfsKo && modDevtmpfsEnabled) mods.push('samspaces_devtmpfs');
 
-    const extraFor = (mod: 'droid_lkm' | 'droid_lkm_misc') =>
+    const extraFor = (mod: 'samspaces_lkm' | 'samspaces_devtmpfs') =>
       extraParams
         .filter((p) => p.mod === mod)
         .map((p) => ({ k: p.key.trim().replace(/\s+/g, ''), v: p.val.trim() }))
@@ -250,22 +251,22 @@ export function App() {
       PARAMS_SCHEMA.common.concat(PARAMS_SCHEMA.diag),
       effectiveMainDefs
     );
-    const fullMain = [mainArgs, extraFor('droid_lkm')].filter(Boolean).join(' ');
-    const fullMisc = extraFor('droid_lkm_misc');
+    const fullMain = [mainArgs, extraFor('samspaces_lkm')].filter(Boolean).join(' ');
+    const fullDevtmpfs = extraFor('samspaces_devtmpfs');
 
     const lines: string[] = [];
     if (snapshot && snapshot.kmis.length > 1 && selectedKmi) {
       lines.push(`kmi=${selectedKmi}`);
     }
     lines.push(`modules=${mods.join(' ')}`);
-    if (fullMain) lines.push(`droid_lkm=${fullMain}`);
-    if (fullMisc) lines.push(`droid_lkm_misc=${fullMisc}`);
+    if (fullMain) lines.push(`samspaces_lkm=${fullMain}`);
+    if (fullDevtmpfs) lines.push(`samspaces_devtmpfs=${fullDevtmpfs}`);
     return lines.join('\n');
   }, [
     snapshot,
     selectedKmi,
     modMainEnabled,
-    modMiscEnabled,
+    modDevtmpfsEnabled,
     formMain,
     extraParams,
     effectiveMainDefs
@@ -339,7 +340,17 @@ export function App() {
       showToast(dict.toasts.kmiNeedConfirm);
       return;
     }
-    if (snapshot?.loaded) {
+    const targetMods = parseSavedConfig(useForm ? previewText : snapshot?.savedConfigText ?? '').modules;
+    const allTargetLoaded =
+      targetMods.length > 0 &&
+      targetMods.every((m) =>
+        m === 'samspaces_lkm'
+          ? Boolean(snapshot?.loaded)
+          : m === 'samspaces_devtmpfs'
+            ? !snapshot?.hasDevtmpfsKo || Boolean(snapshot?.devtmpfsLoaded)
+            : true
+      );
+    if (allTargetLoaded) {
       showToast(dict.toasts.alreadyLoaded);
       return;
     }
@@ -351,6 +362,17 @@ export function App() {
       setInstallPulse((n) => n + 1);
     } catch (err) {
       showToast(`${dict.toasts.installFail}: ${err instanceof Error ? err.message : String(err)}`);
+      setBusy(false);
+    }
+  };
+
+  const handleUnloadDevtmpfs = async () => {
+    setBusy(true);
+    try {
+      await unloadDevtmpfs();
+      await loadAll(false, dict.toasts.unloadedDevtmpfs);
+    } catch (err) {
+      showToast(`${dict.toasts.unloadFail}: ${err instanceof Error ? err.message : String(err)}`);
       setBusy(false);
     }
   };
@@ -393,7 +415,7 @@ export function App() {
   const handleResetDefaults = () => {
     setSelectedKmi(snapshot && snapshot.kmis.length > 1 ? snapshot.kmis[0] : '');
     setModMainEnabled(true);
-    setModMiscEnabled(Boolean(snapshot?.hasMiscKo));
+    setModDevtmpfsEnabled(Boolean(snapshot?.hasDevtmpfsKo));
     setFormMain(effectiveMainDefaults(activeBackends));
     setExtraParams([]);
     showToast(dict.toasts.reset);
@@ -448,7 +470,7 @@ export function App() {
       <div className="main-wrap">
         <header className="top-bar">
           <div className="top-bar-title">
-            <h1>phDroid</h1>
+            <h1>SamSpaces</h1>
             <span className="top-bar-sub">
               {snapshot ? majorMinor(snapshot.meta.release) : '...'}
             </span>
@@ -532,6 +554,7 @@ export function App() {
               onUnblock={() => void handleUnblock()}
               onInstallNow={() => void handleInstall(false)}
               onShortTapInstall={() => showToast(dict.holdToConfirmHint)}
+              onUnloadDevtmpfs={() => void handleUnloadDevtmpfs()}
               onGoConfig={() => setTab('config')}
             />
           )}
@@ -545,19 +568,19 @@ export function App() {
               activeBackends={activeBackends}
               effectiveMainDefs={effectiveMainDefs}
               modMainEnabled={modMainEnabled}
-              modMiscEnabled={modMiscEnabled}
+              modDevtmpfsEnabled={modDevtmpfsEnabled}
               formMain={formMain}
               extraParams={extraParams}
               previewText={previewText}
               unsaved={unsaved}
               onSelectKmi={setSelectedKmi}
               onToggleModMain={setModMainEnabled}
-              onToggleModMisc={setModMiscEnabled}
+              onToggleModDevtmpfs={setModDevtmpfsEnabled}
               onChangeMain={handleChangeMain}
               onAddExtra={() =>
                 setExtraParams((prev) => [
                   ...prev,
-                  { id: extraIdRef.current++, mod: 'droid_lkm', key: '', val: '' }
+                  { id: extraIdRef.current++, mod: 'samspaces_lkm', key: '', val: '' }
                 ])
               }
               onRemoveExtra={(id) =>
@@ -581,12 +604,12 @@ export function App() {
               moduleLogs={moduleLogs}
               dmesgLogs={dmesgLogs}
               searchQuery={logSearch}
-              onlyPhdroid={onlyPhdroid}
+              onlySamspaces={onlySamspaces}
               onlyWarnErr={onlyWarnErr}
               busy={busy}
               onSwitchLogTab={setLogTab}
               onSearchChange={setLogSearch}
-              onToggleOnlyPhdroid={setOnlyPhdroid}
+              onToggleOnlySamspaces={setOnlySamspaces}
               onToggleOnlyWarnErr={setOnlyWarnErr}
               onCopyLogs={(txt) => void handleCopyLogs(txt)}
               onClearModuleLogs={() => void handleClearModuleLogs()}

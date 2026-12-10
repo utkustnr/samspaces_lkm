@@ -16,14 +16,14 @@ interface ParamsPageProps {
   activeBackends: PidBackendMask;
   effectiveMainDefs: Record<string, string>;
   modMainEnabled: boolean;
-  modMiscEnabled: boolean;
+  modDevtmpfsEnabled: boolean;
   formMain: Record<string, string>;
   extraParams: ExtraParam[];
   previewText: string;
   unsaved: boolean;
   onSelectKmi: (kmi: string) => void;
   onToggleModMain: (v: boolean) => void;
-  onToggleModMisc: (v: boolean) => void;
+  onToggleModDevtmpfs: (v: boolean) => void;
   onChangeMain: (key: string, val: string) => void;
   onAddExtra: () => void;
   onRemoveExtra: (id: number) => void;
@@ -41,14 +41,14 @@ export function ParamsPage({
   activeBackends,
   effectiveMainDefs,
   modMainEnabled,
-  modMiscEnabled,
+  modDevtmpfsEnabled,
   formMain,
   extraParams,
   previewText,
   unsaved,
   onSelectKmi,
   onToggleModMain,
-  onToggleModMisc,
+  onToggleModDevtmpfs,
   onChangeMain,
   onAddExtra,
   onRemoveExtra,
@@ -59,10 +59,10 @@ export function ParamsPage({
 }: ParamsPageProps) {
   const dict = getLangStrings(lang);
   const zh = lang === 'zh';
-  const availCount = 1 + (snapshot.hasMiscKo ? 1 : 0);
+  const availCount = 1 + (snapshot.hasDevtmpfsKo ? 1 : 0);
   const allSelectedLoaded =
     (!modMainEnabled || snapshot.loaded) &&
-    (!snapshot.hasMiscKo || !modMiscEnabled || snapshot.miscLoaded);
+    (!snapshot.hasDevtmpfsKo || !modDevtmpfsEnabled || snapshot.devtmpfsLoaded);
   const availText = zh ? `${availCount} 个可用模块` : `${availCount} available`;
   const multiKmi = snapshot.kmis.length > 1;
 
@@ -206,13 +206,13 @@ export function ParamsPage({
         </div>
         <div className="row">
           <div className="row-info">
-            <div className="row-label">{dict.miscModLabel}</div>
-            <div className="row-desc">{dict.miscModDesc}</div>
+            <div className="row-label">{dict.devtmpfsModLabel}</div>
+            <div className="row-desc">{dict.devtmpfsModDesc}</div>
           </div>
           <MduiSwitch
-            checked={snapshot.hasMiscKo && modMiscEnabled}
-            disabled={!snapshot.hasMiscKo}
-            onChange={onToggleModMisc}
+            checked={snapshot.hasDevtmpfsKo && modDevtmpfsEnabled}
+            disabled={!snapshot.hasDevtmpfsKo}
+            onChange={onToggleModDevtmpfs}
           />
         </div>
       </div>
@@ -256,12 +256,14 @@ export function ParamsPage({
                     onUpdateExtra(
                       item.id,
                       'mod',
-                      e.target.value as 'droid_lkm' | 'droid_lkm_misc'
+                      e.target.value as 'samspaces_lkm' | 'samspaces_devtmpfs'
                     )
                   }
                 >
-                  <option value="droid_lkm">droid_lkm</option>
-                  {snapshot.hasMiscKo && <option value="droid_lkm_misc">droid_lkm_misc</option>}
+                  <option value="samspaces_lkm">samspaces_lkm</option>
+                  {snapshot.hasDevtmpfsKo && (
+                    <option value="samspaces_devtmpfs">samspaces_devtmpfs</option>
+                  )}
                 </select>
                 <input
                   type="text"

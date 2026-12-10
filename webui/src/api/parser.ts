@@ -47,8 +47,8 @@ export function parseSavedConfig(text: string): SavedConfigMap {
   return {
     kmi: raw.kmi || '',
     modules: (raw.modules || '').split(/\s+/).filter(Boolean),
-    droid_lkm: raw.droid_lkm || '',
-    droid_lkm_misc: raw.droid_lkm_misc || '',
+    samspaces_lkm: raw.samspaces_lkm || '',
+    samspaces_devtmpfs: raw.samspaces_devtmpfs || '',
     raw
   };
 }
@@ -224,7 +224,7 @@ export function parseStatusOutput(rawText: string): StatusSnapshot {
   String(rawText || '')
     .split(/\r?\n/)
     .forEach((line) => {
-      const m = line.match(/^###PHDROID:([^#]+)###$/);
+      const m = line.match(/^###SAMSPACES:([^#]+)###$/);
       if (m) {
         current = m[1];
         if (!sections[current]) sections[current] = [];
@@ -237,11 +237,16 @@ export function parseStatusOutput(rawText: string): StatusSnapshot {
   const kmis = (sections.kmis || []).map((s) => s.trim()).filter(Boolean);
   const kos = (sections.kos || []).map((s) => s.trim()).filter(Boolean);
   const modLines = (sections.modules || []).map((s) => s.trim()).filter(Boolean);
-  const loaded = modLines.some((l) => /^droid_lkm\s/.test(l));
-  const miscLoaded = modLines.some((l) => /^droid_lkm_misc\s/.test(l));
-  const hasMiscKo = kos.includes('droid_lkm_misc.ko');
-  const defMods = ['droid_lkm'];
-  if (hasMiscKo) defMods.push('droid_lkm_misc');
+  const loaded = modLines.some((l) => /^samspaces_lkm\s/.test(l));
+  const devtmpfsLoaded = modLines.some((l) => /^samspaces_devtmpfs\s/.test(l));
+  const hasDevtmpfsKo = kos.includes('samspaces_devtmpfs.ko');
+  const devtmpfsLine = (sections.devtmpfs_status || [])
+    .map((l) => l.trim())
+    .find((l) => /^devtmpfs\s+/.test(l));
+  const devtmpfsMatch = devtmpfsLine?.match(/^devtmpfs\s+\S+\s+(.*)$/);
+  const devtmpfsStatus = devtmpfsMatch ? devtmpfsMatch[1].trim() : '';
+  const defMods = ['samspaces_lkm'];
+  if (hasDevtmpfsKo) defMods.push('samspaces_devtmpfs');
   const defaultConfig = `modules=${defMods.join(' ')}`;
   const rawConfig = (sections.config || []).join('\n').trim();
   const configText = /^modules=/m.test(rawConfig) ? rawConfig : defaultConfig;
@@ -255,7 +260,7 @@ export function parseStatusOutput(rawText: string): StatusSnapshot {
       kmi: metaKv.kmi || '',
       pidBackends,
       moddir: metaKv.moddir || '',
-      data: metaKv.data || '/data/adb/phdroid',
+      data: metaKv.data || '/data/adb/samspaces',
       auto: metaKv.auto === '1',
       blocked: metaKv.blocked === '1',
       insmodMark: metaKv.insmod_mark === '1',
@@ -264,11 +269,12 @@ export function parseStatusOutput(rawText: string): StatusSnapshot {
     kmis: kmis.length ? kmis : metaKv.kmi ? [metaKv.kmi] : [],
     kos,
     loaded,
-    miscLoaded,
-    hasMiscKo,
+    devtmpfsLoaded,
+    hasDevtmpfsKo,
+    devtmpfsStatus,
     savedConfigText: configText,
-    activeMainParams: parseSysParams((sections.params_droid_lkm || []).join('\n')),
-    activeMiscParams: parseSysParams((sections.params_droid_lkm_misc || []).join('\n')),
+    activeMainParams: parseSysParams((sections.params_samspaces_lkm || []).join('\n')),
+    activeDevtmpfsParams: parseSysParams((sections.params_samspaces_devtmpfs || []).join('\n')),
     features: parseFeaturesText((sections.features || []).join('\n'))
   };
 }

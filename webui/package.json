@@ -1,12 +1,12 @@
 {
-  "name": "phdroid-webui",
-  "version": "2.0.4",
+  "name": "samspaces-webui",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:flavors": "tsc -b && VITE_PHDROID_FLAVOR=standard VITE_OUT_DIR=dist-standard vite build && VITE_PHDROID_FLAVOR=native VITE_OUT_DIR=dist-native vite build && VITE_PHDROID_FLAVOR=main-native VITE_OUT_DIR=dist-main-native vite build",
+    "build:flavors": "tsc -b && VITE_SAMSPACES_FLAVOR=standard VITE_OUT_DIR=dist-standard vite build && VITE_SAMSPACES_FLAVOR=native VITE_OUT_DIR=dist-native vite build && VITE_SAMSPACES_FLAVOR=main-native VITE_OUT_DIR=dist-main-native vite build",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -7,5 +7,5 @@
 import 'mdui/jsx.en.d.ts';
 
 declare global {
-  const __PHDROID_FLAVOR__: 'auto' | 'standard' | 'native' | 'main-native';
+  const __SAMSPACES_FLAVOR__: 'auto' | 'standard' | 'native' | 'main-native';
 }

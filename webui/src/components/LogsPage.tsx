@@ -13,12 +13,12 @@ interface LogsPageProps {
   moduleLogs: string[];
   dmesgLogs: string[];
   searchQuery: string;
-  onlyPhdroid: boolean;
+  onlySamspaces: boolean;
   onlyWarnErr: boolean;
   busy: boolean;
   onSwitchLogTab: (tab: LogKind) => void;
   onSearchChange: (q: string) => void;
-  onToggleOnlyPhdroid: (selected: boolean) => void;
+  onToggleOnlySamspaces: (selected: boolean) => void;
   onToggleOnlyWarnErr: (selected: boolean) => void;
   onCopyLogs: (text: string) => void;
   onClearModuleLogs: () => void;
@@ -50,12 +50,12 @@ export function LogsPage({
   moduleLogs,
   dmesgLogs,
   searchQuery,
-  onlyPhdroid,
+  onlySamspaces,
   onlyWarnErr,
   busy,
   onSwitchLogTab,
   onSearchChange,
-  onToggleOnlyPhdroid,
+  onToggleOnlySamspaces,
   onToggleOnlyWarnErr,
   onCopyLogs,
   onClearModuleLogs
@@ -64,8 +64,8 @@ export function LogsPage({
   const q = searchQuery.trim().toLowerCase();
 
   let lines = logTab === 'module' ? [...moduleLogs] : [...dmesgLogs];
-  if (logTab === 'dmesg' && onlyPhdroid) {
-    lines = lines.filter((l) => /droid_lkm|kallrecon|hookern|kerncall|type_info/i.test(l));
+  if (logTab === 'dmesg' && onlySamspaces) {
+    lines = lines.filter((l) => /samspaces|devtmpfs|kallrecon|hookern|kerncall|type_info/i.test(l));
   }
   if (onlyWarnErr) {
     lines = lines.filter((l) => {
@@ -113,9 +113,9 @@ export function LogsPage({
 
         <div className="log-toolbar" style={{ marginTop: '10px' }}>
           <MduiFilterChip
-            selected={onlyPhdroid}
+            selected={onlySamspaces}
             visible={logTab === 'dmesg'}
-            onToggle={onToggleOnlyPhdroid}
+            onToggle={onToggleOnlySamspaces}
           >
             {dict.onlyModuleFilter}
           </MduiFilterChip>

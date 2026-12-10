@@ -24,6 +24,7 @@ interface OverviewPageProps {
   onUnblock: () => void;
   onInstallNow: () => void;
   onShortTapInstall: () => void;
+  onUnloadDevtmpfs: () => void;
   onGoConfig: () => void;
 }
 
@@ -54,6 +55,7 @@ export function OverviewPage({
   onUnblock,
   onInstallNow,
   onShortTapInstall,
+  onUnloadDevtmpfs,
   onGoConfig
 }: OverviewPageProps) {
   const dict = getLangStrings(lang);
@@ -88,20 +90,20 @@ export function OverviewPage({
         : rtBack === 'both'
           ? `both/${f?.runtime.pidnsImpl || 'main'}`
           : undefined;
-    loadedMods.push({ mod: 'droid_lkm', detail: rtDetail });
+    loadedMods.push({ mod: 'samspaces_lkm', detail: rtDetail });
   }
-  if (snapshot.miscLoaded) {
-    loadedMods.push({ mod: 'droid_lkm_misc' });
+  if (snapshot.devtmpfsLoaded) {
+    loadedMods.push({ mod: 'samspaces_devtmpfs' });
   }
 
   const parsedSaved = parseSavedConfig(snapshot.savedConfigText);
   const allSavedLoaded =
     parsedSaved.modules.length > 0 &&
     parsedSaved.modules.every((m) =>
-      m === 'droid_lkm'
+      m === 'samspaces_lkm'
         ? snapshot.loaded
-        : m === 'droid_lkm_misc'
-          ? !snapshot.hasMiscKo || snapshot.miscLoaded
+        : m === 'samspaces_devtmpfs'
+          ? !snapshot.hasDevtmpfsKo || snapshot.devtmpfsLoaded
           : true
     );
   const displayKmi = snapshot.meta.kmi || parsedSaved.kmi || snapshot.kmis[0] || 'unknown';
@@ -177,7 +179,12 @@ export function OverviewPage({
           ? 'chip-warn'
           : 'chip-err';
 
-  const subsystemRows = f
+  const subsystemRows: {
+    title: string;
+    sub: string;
+    badge: { text: string; cls: string };
+    canUnload?: boolean;
+  }[] = f
     ? [
         {
           title: dict.subsystems.pidns,
@@ -260,18 +267,19 @@ export function OverviewPage({
               ? { text: dict.badges.active, cls: 'chip-ok' }
               : { text: dict.badges.partial, cls: 'chip-muted' }
         },
-        ...(snapshot.hasMiscKo || snapshot.miscLoaded
+        ...(snapshot.hasDevtmpfsKo || snapshot.devtmpfsLoaded
           ? [
               {
-                title: dict.subsystems.misc,
-                sub: snapshot.miscLoaded
-                  ? `devtmpfs=${snapshot.activeMiscParams.devtmpfs ?? '1'}`
+                title: dict.subsystems.devtmpfs,
+                sub: snapshot.devtmpfsLoaded
+                  ? snapshot.devtmpfsStatus || (zh ? '已加载' : 'loaded')
                   : zh
                     ? '未加载'
                     : 'not loaded',
-                badge: snapshot.miscLoaded
+                badge: snapshot.devtmpfsLoaded
                   ? { text: dict.badges.loaded, cls: 'chip-ok' }
-                  : { text: dict.badges.unloaded, cls: 'chip-muted' }
+                  : { text: dict.badges.unloaded, cls: 'chip-muted' },
+                canUnload: snapshot.devtmpfsLoaded
               }
             ]
           : [])
@@ -325,7 +333,7 @@ export function OverviewPage({
       <div className="card">
         <div className="card-title">
           <span>{dict.controlTitle}</span>
-          <span className="chip chip-muted">{snapshot.meta.data || '/data/adb/phdroid'}</span>
+          <span className="chip chip-muted">{snapshot.meta.data || '/data/adb/samspaces'}</span>
         </div>
 
         {snapshot.kmis.length > 1 && !snapshot.loaded && (
@@ -400,7 +408,7 @@ export function OverviewPage({
                 ? dict.manualDescBlocked
                 : !kmiConfirmed
                   ? dict.manualDescNeedKmi
-                  : snapshot.loaded
+                  : allSavedLoaded
                     ? dict.manualDescLoaded
                     : dict.manualDescUnloaded}
             </div>
@@ -481,7 +489,27 @@ export function OverviewPage({
         </div>
 
         {!snapshot.loaded || !f ? (
-          <div className="row-desc">{dict.unloadedHint}</div>
+          <>
+            <div className="row-desc">{dict.unloadedHint}</div>
+            {snapshot.devtmpfsLoaded && (
+              <div className="subsys-list" style={{ marginTop: '10px' }}>
+                <div className="subsys-row">
+                  <div className="subsys-left">
+                    <div className="subsys-title">{dict.subsystems.devtmpfs}</div>
+                    <div className="subsys-sub">
+                      {snapshot.devtmpfsStatus || (zh ? '已加载' : 'loaded')}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span className="chip chip-ok">{dict.badges.loaded}</span>
+                    <mdui-button variant="outlined" disabled={busy} onClick={onUnloadDevtmpfs}>
+                      {dict.unloadBtn}
+                    </mdui-button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           <>
             <div className="subsys-list">
@@ -493,7 +521,14 @@ export function OverviewPage({
                       {row.sub}
                     </div>
                   </div>
-                  <span className={`chip ${row.badge.cls}`}>{row.badge.text}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span className={`chip ${row.badge.cls}`}>{row.badge.text}</span>
+                    {row.canUnload && (
+                      <mdui-button variant="outlined" disabled={busy} onClick={onUnloadDevtmpfs}>
+                        {dict.unloadBtn}
+                      </mdui-button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

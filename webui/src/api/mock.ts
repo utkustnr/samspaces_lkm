@@ -92,21 +92,22 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
         release: '6.12.38-android16-5-g8c67d4274c0a-ab14275539-4k',
         kmi: 'android16-6.12',
         pidBackends: baseBackends,
-        moddir: '/data/adb/modules/phdroid',
-        data: '/data/adb/phdroid',
+        moddir: '/data/adb/modules/samspaces',
+        data: '/data/adb/samspaces',
         auto: true,
         blocked: false,
         insmodMark: false,
         mqueueFs: true
       },
       kmis: ['android16-6.12'],
-      kos: ['droid_lkm.ko', 'droid_lkm_misc.ko'],
+      kos: ['samspaces_lkm.ko', 'samspaces_devtmpfs.ko'],
       loaded: true,
-      miscLoaded: true,
-      hasMiscKo: true,
-      savedConfigText: 'modules=droid_lkm droid_lkm_misc',
+      devtmpfsLoaded: true,
+      hasDevtmpfsKo: true,
+      devtmpfsStatus: '701 nodes, fs registered',
+      savedConfigText: 'modules=samspaces_lkm samspaces_devtmpfs',
       activeMainParams: { route: '0', gate: '0', mqueue: '1', nspid: '1', pid_impl: baseImpl },
-      activeMiscParams: { devtmpfs: '1' },
+      activeDevtmpfsParams: {},
       features: fullFeatures
     };
   }
@@ -116,20 +117,21 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
         release: '6.12.38-android16-5-g8c67d4274c0a-ab14275539-4k',
         kmi: 'android16-6.12',
         pidBackends: baseBackends,
-        moddir: '/data/adb/modules/phdroid',
-        data: '/data/adb/phdroid',
+        moddir: '/data/adb/modules/samspaces',
+        data: '/data/adb/samspaces',
         auto: true,
         blocked: false,
         insmodMark: false,
         mqueueFs: false
       },
       kmis: ['android16-6.12'],
-      kos: ['droid_lkm.ko', 'droid_lkm_misc.ko'],
+      kos: ['samspaces_lkm.ko', 'samspaces_devtmpfs.ko'],
       loaded: true,
-      miscLoaded: false,
-      hasMiscKo: true,
+      devtmpfsLoaded: false,
+      hasDevtmpfsKo: true,
+      devtmpfsStatus: '',
       savedConfigText:
-        'modules=droid_lkm droid_lkm_misc\ndroid_lkm=route=2 gate=1 nspid_append=1 degrade=1 verbose=1',
+        'modules=samspaces_lkm samspaces_devtmpfs\nsamspaces_lkm=route=2 gate=1 nspid_append=1 degrade=1 verbose=1',
       activeMainParams: {
         route: '2',
         gate: '1',
@@ -138,7 +140,7 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
         verbose: '1',
         pid_impl: baseImpl
       },
-      activeMiscParams: {},
+      activeDevtmpfsParams: {},
       features: {
         capabilities: {
           ipc_ns: { owner: 'kernel', reason: '' },
@@ -181,21 +183,22 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
         release: '6.6.77-android15-0-g12345678',
         kmi: 'android15-6.6',
         pidBackends: baseBackends,
-        moddir: '/data/adb/modules/phdroid',
-        data: '/data/adb/phdroid',
+        moddir: '/data/adb/modules/samspaces',
+        data: '/data/adb/samspaces',
         auto: false,
         blocked: false,
         insmodMark: false,
         mqueueFs: false
       },
       kmis: ['android15-6.6'],
-      kos: ['droid_lkm.ko'],
+      kos: ['samspaces_lkm.ko'],
       loaded: true,
-      miscLoaded: false,
-      hasMiscKo: false,
-      savedConfigText: 'modules=droid_lkm\ndroid_lkm=degrade=1',
+      devtmpfsLoaded: false,
+      hasDevtmpfsKo: false,
+      devtmpfsStatus: '',
+      savedConfigText: 'modules=samspaces_lkm\nsamspaces_lkm=degrade=1',
       activeMainParams: { degrade: '1', pid_impl: baseImpl },
-      activeMiscParams: {},
+      activeDevtmpfsParams: {},
       features: {
         ...fullFeatures,
         layoutTrusted: false,
@@ -228,21 +231,22 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
         release: '5.10.209-perf-g81a2b3c',
         kmi: '',
         pidBackends: baseBackends,
-        moddir: '/data/adb/modules/phdroid',
-        data: '/data/adb/phdroid',
+        moddir: '/data/adb/modules/samspaces',
+        data: '/data/adb/samspaces',
         auto: false,
         blocked: false,
         insmodMark: false,
         mqueueFs: false
       },
       kmis: ['android12-5.10', 'android13-5.10'],
-      kos: ['droid_lkm.ko'],
+      kos: ['samspaces_lkm.ko'],
       loaded: false,
-      miscLoaded: false,
-      hasMiscKo: false,
-      savedConfigText: 'modules=droid_lkm',
+      devtmpfsLoaded: false,
+      hasDevtmpfsKo: false,
+      devtmpfsStatus: '',
+      savedConfigText: 'modules=samspaces_lkm',
       activeMainParams: {},
-      activeMiscParams: {},
+      activeDevtmpfsParams: {},
       features: null
     };
   }
@@ -252,21 +256,22 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
         release: '6.12.38-android16-5-g8c67d4274c0a-ab14275539-4k',
         kmi: 'android16-6.12',
         pidBackends: baseBackends,
-        moddir: '/data/adb/modules/phdroid',
-        data: '/data/adb/phdroid',
+        moddir: '/data/adb/modules/samspaces',
+        data: '/data/adb/samspaces',
         auto: false,
         blocked: false,
         insmodMark: false,
         mqueueFs: false
       },
       kmis: ['android16-6.12'],
-      kos: ['droid_lkm.ko', 'droid_lkm_misc.ko'],
+      kos: ['samspaces_lkm.ko', 'samspaces_devtmpfs.ko'],
       loaded: false,
-      miscLoaded: false,
-      hasMiscKo: true,
-      savedConfigText: 'modules=droid_lkm droid_lkm_misc',
+      devtmpfsLoaded: false,
+      hasDevtmpfsKo: true,
+      devtmpfsStatus: '',
+      savedConfigText: 'modules=samspaces_lkm samspaces_devtmpfs',
       activeMainParams: {},
-      activeMiscParams: {},
+      activeDevtmpfsParams: {},
       features: null
     };
   }
@@ -275,21 +280,22 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
       release: '6.12.38-android16-5-g8c67d4274c0a-ab14275539-4k',
       kmi: 'android16-6.12',
       pidBackends: baseBackends,
-      moddir: '/data/adb/modules/phdroid',
-      data: '/data/adb/phdroid',
+      moddir: '/data/adb/modules/samspaces',
+      data: '/data/adb/samspaces',
       auto: true,
       blocked: true,
       insmodMark: false,
       mqueueFs: false
     },
     kmis: ['android16-6.12'],
-    kos: ['droid_lkm.ko', 'droid_lkm_misc.ko'],
+    kos: ['samspaces_lkm.ko', 'samspaces_devtmpfs.ko'],
     loaded: false,
-    miscLoaded: false,
-    hasMiscKo: true,
-    savedConfigText: 'modules=droid_lkm droid_lkm_misc',
+    devtmpfsLoaded: false,
+    hasDevtmpfsKo: true,
+    devtmpfsStatus: '',
+    savedConfigText: 'modules=samspaces_lkm samspaces_devtmpfs',
     activeMainParams: {},
-    activeMiscParams: {},
+    activeDevtmpfsParams: {},
     features: null
   };
 }
@@ -311,17 +317,17 @@ class MockBackend {
     getCompiledFlavor() === 'auto' ? 'standard' : (getCompiledFlavor() as ResolvedFlavor);
   private cache: Record<ScenarioKey, StatusSnapshot> = makeAllCache(this.flavor);
   private moduleLogs: string[] = [
-    '11-21 00:12:04 [boot] insmod droid_lkm params=[] rc=0',
+    '11-21 00:12:04 [boot] insmod samspaces_lkm params=[] rc=0',
     '11-21 00:18:30 [ctl] config saved'
   ];
   private dmesgLogs: string[] = [
-    '[   12.401120] [I] [droid_lkm] params: verbose=0 skip_sysvipc=0 no_fake_ns=0',
-    '[   12.415802] [I] [droid_lkm] caps: kernel=6.12.38 idmap=1 vm_flags=1 ns_count=1 ctl_table=0',
-    '[   12.415810] [I] [droid_lkm] features: ipcns=module mqueue=module sysvipc=module compat32=kernel',
-    '[   12.420014] [I] [droid_lkm/hook] policy: route=0 degrade=0',
-    '[   12.423901] [I] [droid_lkm] pidns ready (reaper=412)',
-    '[   12.429112] [I] [droid_lkm] clone slots patched: clone=220 clone3=435',
-    '[   12.431005] [I] [droid_lkm] ready',
+    '[   12.401120] [I] [samspaces_lkm] params: verbose=0 skip_sysvipc=0 no_fake_ns=0',
+    '[   12.415802] [I] [samspaces_lkm] caps: kernel=6.12.38 idmap=1 vm_flags=1 ns_count=1 ctl_table=0',
+    '[   12.415810] [I] [samspaces_lkm] features: ipcns=module mqueue=module sysvipc=module compat32=kernel',
+    '[   12.420014] [I] [samspaces/hook] policy: route=0 degrade=0',
+    '[   12.423901] [I] [samspaces_lkm] pidns ready (reaper=412)',
+    '[   12.429112] [I] [samspaces_lkm] clone slots patched: clone=220 clone3=435',
+    '[   12.431005] [I] [samspaces_lkm] ready',
     "[   14.100211] init: Service 'zygote' started",
     '[   18.550102] binder: 1204:1204 transaction failed 29189/-22'
   ];
@@ -373,26 +379,35 @@ class MockBackend {
       defMain[i.key] = i.key === 'pid_impl' ? defImpl : i.def;
     });
 
-    const parsedMain = kvToObj(conf.droid_lkm, defMain);
+    const parsedMain = kvToObj(conf.samspaces_lkm, defMain);
     if (backends === 'native') parsedMain.pid_impl = 'native';
     if (backends === 'main') parsedMain.pid_impl = 'main';
     const activeImpl: 'main' | 'native' = parsedMain.pid_impl === 'native' ? 'native' : 'main';
 
-    snap.loaded = conf.modules.includes('droid_lkm');
-    snap.miscLoaded = snap.hasMiscKo && conf.modules.includes('droid_lkm_misc');
+    snap.loaded = conf.modules.includes('samspaces_lkm');
+    snap.devtmpfsLoaded = snap.hasDevtmpfsKo && conf.modules.includes('samspaces_devtmpfs');
+    snap.devtmpfsStatus = snap.devtmpfsLoaded ? '701 nodes, fs registered' : '';
     snap.activeMainParams = parsedMain;
-    snap.activeMiscParams = kvToObj(conf.droid_lkm_misc, { devtmpfs: '1' });
+    snap.activeDevtmpfsParams = kvToObj(conf.samspaces_devtmpfs, {});
     snap.features = snap.loaded ? makeFullFeatures(backends, activeImpl) : null;
     if (snap.loaded) {
       const kmiNote = conf.kmi ? ` (${conf.kmi})` : '';
       this.moduleLogs.push(
-        `11-21 00:49:20 [manual] insmod droid_lkm${kmiNote} params=[${conf.droid_lkm}] rc=0`
+        `11-21 00:49:20 [manual] insmod samspaces_lkm${kmiNote} params=[${conf.samspaces_lkm}] rc=0`
       );
     }
   }
 
   getLogs(kind: LogKind): string[] {
     return kind === 'module' ? [...this.moduleLogs] : [...this.dmesgLogs];
+  }
+
+  unloadDevtmpfs() {
+    const snap = this.cache[this.scenario];
+    snap.devtmpfsLoaded = false;
+    snap.devtmpfsStatus = '';
+    snap.activeDevtmpfsParams = {};
+    this.moduleLogs.push('11-21 00:50:10 [ctl] samspaces_devtmpfs unloaded');
   }
 
   clearModuleLogs() {

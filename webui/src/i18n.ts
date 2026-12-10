@@ -32,7 +32,7 @@ export const PARAMS_SCHEMA: {
         en: [['0', 'auto'], ['1', 'text'], ['2', 'kprobe']]
       },
       label: { zh: '挂钩路线', en: 'route' },
-      desc: { zh: '挂钩实现策略', en: 'Hook installation route' }
+      desc: { zh: '自动模式在三星 RKP 下强制断点', en: 'Auto selects kprobe under Samsung RKP' }
     },
     {
       key: 'gate',
@@ -116,20 +116,6 @@ export const PARAMS_SCHEMA: {
       def: '0',
       label: { zh: '强制接管 IPC', en: 'force_ipc_owner' },
       desc: { zh: '强制走模块维护分支', en: 'Force module owned IPC branch' }
-    },
-    {
-      key: 'layout_fault',
-      type: 'num',
-      def: '0',
-      label: { zh: '布局故障注入', en: 'layout_fault' },
-      desc: { zh: '测试锚点拒绝', en: 'Refuse layout anchors for test' }
-    },
-    {
-      key: 'layout_shift',
-      type: 'num',
-      def: '0',
-      label: { zh: '布局偏移注入', en: 'layout_shift' },
-      desc: { zh: '测试符号偏移校验', en: 'Shift anchor symbols for test' }
     }
   ]
 };
@@ -184,8 +170,9 @@ export const I18N = {
       native: '版本: 单原生 native',
       'main-native': '版本: 双模 main&native'
     },
-    miscModLabel: '扩展功能模块',
-    miscModDesc: 'devtmpfs 文件系统支持',
+    devtmpfsModLabel: 'devtmpfs 模块',
+    devtmpfsModDesc: '硬件直通 devtmpfs 文件系统支持',
+    unloadBtn: '卸载',
     commonParamsTitle: '常用参数',
     diagParamsTitle: '诊断参数',
     advancedTag: '高级',
@@ -246,7 +233,7 @@ export const I18N = {
       sysvipc: 'SysV 进程通信',
       mqueue: 'POSIX 消息队列',
       procNspid: '进程视图与状态',
-      misc: 'devtmpfs 扩展'
+      devtmpfs: 'devtmpfs 文件系统'
     },
     badges: {
       module: '模块接管',
@@ -298,6 +285,8 @@ export const I18N = {
       alreadyLoaded: '模块已在运行中',
       installed: '手动安装成功',
       installFail: '安装失败',
+      unloadedDevtmpfs: '已卸载 devtmpfs 模块',
+      unloadFail: '卸载失败',
       reset: '已恢复默认参数',
       saved: '配置已保存',
       saveFail: '保存失败',
@@ -350,8 +339,8 @@ export const I18N = {
     thField: 'Field',
     thLive: 'live',
     payloadTitle: 'Payloads',
-    mainModLabel: 'droid_lkm',
-    mainModDesc: 'Core namespace and IPC shim',
+    mainModLabel: 'samspaces_lkm',
+    mainModDesc: 'Core namespace, SysV IPC and mqueue shim',
     kmiSelectLabel: 'Target KMI',
     kmiSelectDesc: 'Kernel release lacks Android tag pick which KMI to load',
     flavorNames: {
@@ -359,8 +348,9 @@ export const I18N = {
       native: 'Flavor: native',
       'main-native': 'Flavor: main&native'
     },
-    miscModLabel: 'droid_lkm_misc',
-    miscModDesc: 'devtmpfs filesystem support',
+    devtmpfsModLabel: 'samspaces_devtmpfs',
+    devtmpfsModDesc: 'devtmpfs filesystem for hardware access mode',
+    unloadBtn: 'Unload',
     commonParamsTitle: 'Common parameters',
     diagParamsTitle: 'Diagnostic parameters',
     advancedTag: 'Advanced',
@@ -381,7 +371,7 @@ export const I18N = {
     onlyWarnErrFilter: 'Warn & error',
     emptyLog: 'No matching logs',
     notLoaded: 'Unloaded',
-    unloadedHint: 'Load droid_lkm to inspect live subsystem state',
+    unloadedHint: 'Load samspaces_lkm to inspect live subsystem state',
     currentValPrefix: 'val:',
     scenarios: {
       full: 'Preview: Full',
@@ -421,7 +411,7 @@ export const I18N = {
       sysvipc: 'SysV IPC',
       mqueue: 'POSIX mqueue',
       procNspid: 'Proc NS & NSpid',
-      misc: 'devtmpfs (misc)'
+      devtmpfs: 'devtmpfs'
     },
     badges: {
       module: 'module',
@@ -473,6 +463,8 @@ export const I18N = {
       alreadyLoaded: 'Already loaded',
       installed: 'Modules loaded',
       installFail: 'Install failed',
+      unloadedDevtmpfs: 'devtmpfs unloaded',
+      unloadFail: 'Unload failed',
       reset: 'Defaults restored',
       saved: 'Config saved',
       saveFail: 'Save failed',

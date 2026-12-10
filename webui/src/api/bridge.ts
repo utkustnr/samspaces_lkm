@@ -19,7 +19,7 @@ declare global {
   }
 }
 
-const DATA_DIR = '/data/adb/phdroid';
+const DATA_DIR = '/data/adb/samspaces';
 const LOG_MAX = 262144;
 let cbSeq = 0;
 
@@ -40,7 +40,7 @@ function resolveModDirHint(): string {
   } catch {
     // APatch does not implement moduleInfo()
   }
-  return '/data/adb/modules/phdroid';
+  return '/data/adb/modules/samspaces';
 }
 
 function buildShellContext(body: string): string {
@@ -49,7 +49,7 @@ function buildShellContext(body: string): string {
     `MODDIR=${hint}`,
     `DATA=${DATA_DIR}`,
     'if [ ! -f "$MODDIR/service.sh" ]; then',
-    '  for d in /data/adb/modules/phdroid /data/adb/ksu/modules/phdroid /data/adb/ap/modules/phdroid; do',
+    '  for d in /data/adb/modules/samspaces /data/adb/ksu/modules/samspaces /data/adb/ap/modules/samspaces; do',
     '    if [ -f "$d/service.sh" ]; then MODDIR=$d; break; fi',
     '  done',
     'fi',
@@ -62,8 +62,8 @@ function appendLogShell(msg: string): string {
   const q = shQuote(msg);
   return [
     'mkdir -p "$DATA"',
-    `if [ -f "$DATA/phdroid.log" ]; then sz=$(wc -c < "$DATA/phdroid.log" 2>/dev/null); [ "\${sz:-0}" -gt ${LOG_MAX} ] && rm -f "$DATA/phdroid.log"; fi`,
-    `printf '%s %s\\n' "$(date '+%m-%d %H:%M:%S')" ${q} >> "$DATA/phdroid.log"`
+    `if [ -f "$DATA/samspaces.log" ]; then sz=$(wc -c < "$DATA/samspaces.log" 2>/dev/null); [ "\${sz:-0}" -gt ${LOG_MAX} ] && rm -f "$DATA/samspaces.log"; fi`,
+    `printf '%s %s\\n' "$(date '+%m-%d %H:%M:%S')" ${q} >> "$DATA/samspaces.log"`
   ].join('\n');
 }
 
@@ -74,7 +74,7 @@ function execRoot(cmd: string): Promise<{ code: number; stdout: string; stderr: 
       reject(new Error('ksu.exec unavailable'));
       return;
     }
-    const cbName = `__phdroid_cb_${++cbSeq}`;
+    const cbName = `__samspaces_cb_${++cbSeq}`;
     window[cbName] = (code: unknown, stdout: unknown, stderr: unknown) => {
       delete window[cbName];
       resolve({
@@ -117,8 +117,8 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     '      FIRST_KMI=${d##*/}',
     '      break',
     '    done',
-    '    for f in "$MODDIR"/bin/"$FIRST_KMI"/droid_lkm.ko; do [ -f "$f" ] && MODS="droid_lkm"; break; done',
-    '    for f in "$MODDIR"/bin/"$FIRST_KMI"/droid_lkm_misc.ko; do [ -f "$f" ] && { MODS="${MODS:+$MODS }droid_lkm_misc"; break; }; done',
+    '    for f in "$MODDIR"/bin/"$FIRST_KMI"/samspaces_lkm.ko; do [ -f "$f" ] && MODS="samspaces_lkm"; break; done',
+    '    for f in "$MODDIR"/bin/"$FIRST_KMI"/samspaces_devtmpfs.ko; do [ -f "$f" ] && { MODS="${MODS:+$MODS }samspaces_devtmpfs"; break; }; done',
     '    if [ -n "$MODS" ]; then',
     '      printf "modules=%s\\n" "$MODS" > "$DATA/config.conf" && chmod 0644 "$DATA/config.conf"',
     '    fi',
@@ -133,10 +133,10 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     'CFG_KMI=""',
     '[ -n "$CFG" ] && [ -f "$CFG" ] && CFG_KMI=$(sed -n "s/^kmi=//p" "$CFG" 2>/dev/null | tail -n 1)',
     'KO=""',
-    'if [ -n "$CFG_KMI" ] && [ -f "$MODDIR/bin/$CFG_KMI/droid_lkm.ko" ]; then KO="$MODDIR/bin/$CFG_KMI/droid_lkm.ko"; fi',
-    'if [ -z "$KO" ] && [ -n "$KMI" ] && [ -f "$MODDIR/bin/$KMI/droid_lkm.ko" ]; then KO="$MODDIR/bin/$KMI/droid_lkm.ko"; fi',
-    'if [ -z "$KO" ] && [ -n "$VER" ]; then for f in "$MODDIR"/bin/*-"$VER"/droid_lkm.ko; do [ -f "$f" ] && { KO=$f; break; }; done; fi',
-    'if [ -z "$KO" ]; then for f in "$MODDIR"/bin/*/droid_lkm.ko; do [ -f "$f" ] && { KO=$f; break; }; done; fi',
+    'if [ -n "$CFG_KMI" ] && [ -f "$MODDIR/bin/$CFG_KMI/samspaces_lkm.ko" ]; then KO="$MODDIR/bin/$CFG_KMI/samspaces_lkm.ko"; fi',
+    'if [ -z "$KO" ] && [ -n "$KMI" ] && [ -f "$MODDIR/bin/$KMI/samspaces_lkm.ko" ]; then KO="$MODDIR/bin/$KMI/samspaces_lkm.ko"; fi',
+    'if [ -z "$KO" ] && [ -n "$VER" ]; then for f in "$MODDIR"/bin/*-"$VER"/samspaces_lkm.ko; do [ -f "$f" ] && { KO=$f; break; }; done; fi',
+    'if [ -z "$KO" ]; then for f in "$MODDIR"/bin/*/samspaces_lkm.ko; do [ -f "$f" ] && { KO=$f; break; }; done; fi',
     'BACKENDS="unknown"',
     'if [ -f "$KO" ]; then',
     '  BTAG=$(grep -aoE "pid_backends=(main|native|both)" "$KO" 2>/dev/null | head -n 1 | cut -d= -f2)',
@@ -144,7 +144,7 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     '    BACKENDS=$BTAG',
     '  else',
     '    HAS_N=0; HAS_M=1',
-    '    grep -aqE "pidns native ready|droid_native_pidns_init" "$KO" 2>/dev/null && HAS_N=1',
+    '    grep -aqE "pidns native ready|samspaces_native_pidns_init" "$KO" 2>/dev/null && HAS_N=1',
     '    grep -aq "pid_impl=main is not built" "$KO" 2>/dev/null && HAS_M=0',
     '    if [ "$HAS_N" -eq 1 ] && [ "$HAS_M" -eq 1 ]; then BACKENDS="both"; elif [ "$HAS_N" -eq 1 ]; then BACKENDS="native"; else BACKENDS="main"; fi',
     '  fi',
@@ -153,7 +153,7 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     '[ -f "$DATA/blocked" ] && BLOCKED=1 || BLOCKED=0',
     '[ -f "$DATA/insmod" ] && MARK=1 || MARK=0',
     'grep -q "[[:space:]]mqueue$" /proc/filesystems 2>/dev/null && MQ=1 || MQ=0',
-    'echo "###PHDROID:meta###"',
+    'echo "###SAMSPACES:meta###"',
     'printf "release=%s\\n" "$REL"',
     'printf "kmi=%s\\n" "$KMI"',
     'printf "pid_backends=%s\\n" "$BACKENDS"',
@@ -163,20 +163,22 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     'printf "blocked=%s\\n" "$BLOCKED"',
     'printf "insmod_mark=%s\\n" "$MARK"',
     'printf "mqueue_fs=%s\\n" "$MQ"',
-    'echo "###PHDROID:kmis###"',
+    'echo "###SAMSPACES:kmis###"',
     'for d in "$MODDIR"/bin/*; do [ -d "$d" ] && printf "%s\\n" "${d##*/}"; done',
-    'echo "###PHDROID:kos###"',
+    'echo "###SAMSPACES:kos###"',
     'for f in "$MODDIR"/bin/*/*.ko; do [ -f "$f" ] && printf "%s\\n" "${f##*/}"; done | sort -u',
-    'echo "###PHDROID:modules###"',
-    'grep -E "^droid_lkm(_misc)? " /proc/modules 2>/dev/null || true',
-    'echo "###PHDROID:config###"',
+    'echo "###SAMSPACES:modules###"',
+    'grep -E "^samspaces_(lkm|devtmpfs) " /proc/modules 2>/dev/null || true',
+    'echo "###SAMSPACES:config###"',
     '[ -n "$CFG" ] && [ -f "$CFG" ] && cat "$CFG"',
-    'echo "###PHDROID:params_droid_lkm###"',
-    'for p in /sys/module/droid_lkm/parameters/*; do [ -e "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
-    'echo "###PHDROID:params_droid_lkm_misc###"',
-    'for p in /sys/module/droid_lkm_misc/parameters/*; do [ -r "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
-    'echo "###PHDROID:features###"',
-    '[ -r /proc/droid_lkm/features ] && cat /proc/droid_lkm/features 2>/dev/null || true'
+    'echo "###SAMSPACES:params_samspaces_lkm###"',
+    'for p in /sys/module/samspaces_lkm/parameters/*; do [ -r "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
+    'echo "###SAMSPACES:params_samspaces_devtmpfs###"',
+    'for p in /sys/module/samspaces_devtmpfs/parameters/*; do [ -r "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
+    'echo "###SAMSPACES:devtmpfs_status###"',
+    '[ -r /proc/samspaces_devtmpfs/status ] && cat /proc/samspaces_devtmpfs/status 2>/dev/null || true',
+    'echo "###SAMSPACES:features###"',
+    '[ -r /proc/samspaces_lkm/features ] && cat /proc/samspaces_lkm/features 2>/dev/null || true'
   ].join('\n');
   const out = await runRootShell(script);
   return parseStatusOutput(out);
@@ -241,13 +243,28 @@ export async function installModules(overrideConfigText?: string): Promise<void>
   );
 }
 
+export async function unloadDevtmpfs(): Promise<void> {
+  if (!isNativeHost()) {
+    mockBackend.unloadDevtmpfs();
+    return;
+  }
+  await runRootShell(
+    [
+      'if ! grep -q "^samspaces_devtmpfs " /proc/modules 2>/dev/null; then exit 0; fi',
+      'if [ -w /sys/module/samspaces_devtmpfs/parameters/release ]; then echo 1 > /sys/module/samspaces_devtmpfs/parameters/release; fi',
+      'rmmod samspaces_devtmpfs',
+      appendLogShell('[ctl] samspaces_devtmpfs unloaded')
+    ].join('\n')
+  );
+}
+
 export async function fetchLogs(kind: LogKind): Promise<string[]> {
   if (!isNativeHost()) {
     return mockBackend.getLogs(kind);
   }
   const cmd =
     kind === 'module'
-      ? '[ -f "$DATA/phdroid.log" ] && tail -n 500 "$DATA/phdroid.log" || true'
+      ? '[ -f "$DATA/samspaces.log" ] && tail -n 500 "$DATA/samspaces.log" || true'
       : 'dmesg 2>/dev/null | tail -n 500 || true';
   const out = await runRootShell(cmd);
   if (!out.trim()) return [];
@@ -259,7 +276,7 @@ export async function clearModuleLogs(): Promise<void> {
     mockBackend.clearModuleLogs();
     return;
   }
-  await runRootShell('mkdir -p "$DATA" && : > "$DATA/phdroid.log"');
+  await runRootShell('mkdir -p "$DATA" && : > "$DATA/samspaces.log"');
 }
 
 export function setMockScenario(s: ScenarioKey) {
