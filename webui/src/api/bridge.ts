@@ -3,7 +3,7 @@
  * Copyright (C) 2026 dere3046
  */
 
-import type { LogKind, ResolvedFlavor, ScenarioKey, StatusSnapshot } from '../types';
+import type { LogKind, ScenarioKey, StatusSnapshot } from '../types';
 import { mockBackend } from './mock';
 import { parseStatusOutput } from './parser';
 
@@ -130,25 +130,6 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     'VER=$(printf "%s" "$REL" | sed -n "s/^\\([0-9][0-9]*\\.[0-9][0-9]*\\).*/\\1/p")',
     'TAG=$(printf "%s" "$REL" | sed -n "s/.*\\(android[0-9][0-9]*\\).*/\\1/p")',
     'KMI=""; [ -n "$VER" ] && [ -n "$TAG" ] && KMI="$TAG-$VER"',
-    'CFG_KMI=""',
-    '[ -n "$CFG" ] && [ -f "$CFG" ] && CFG_KMI=$(sed -n "s/^kmi=//p" "$CFG" 2>/dev/null | tail -n 1)',
-    'KO=""',
-    'if [ -n "$CFG_KMI" ] && [ -f "$MODDIR/bin/$CFG_KMI/samspaces_lkm.ko" ]; then KO="$MODDIR/bin/$CFG_KMI/samspaces_lkm.ko"; fi',
-    'if [ -z "$KO" ] && [ -n "$KMI" ] && [ -f "$MODDIR/bin/$KMI/samspaces_lkm.ko" ]; then KO="$MODDIR/bin/$KMI/samspaces_lkm.ko"; fi',
-    'if [ -z "$KO" ] && [ -n "$VER" ]; then for f in "$MODDIR"/bin/*-"$VER"/samspaces_lkm.ko; do [ -f "$f" ] && { KO=$f; break; }; done; fi',
-    'if [ -z "$KO" ]; then for f in "$MODDIR"/bin/*/samspaces_lkm.ko; do [ -f "$f" ] && { KO=$f; break; }; done; fi',
-    'BACKENDS="unknown"',
-    'if [ -f "$KO" ]; then',
-    '  BTAG=$(grep -aoE "pid_backends=(main|native|both)" "$KO" 2>/dev/null | head -n 1 | cut -d= -f2)',
-    '  if [ -n "$BTAG" ]; then',
-    '    BACKENDS=$BTAG',
-    '  else',
-    '    HAS_N=0; HAS_M=1',
-    '    grep -aqE "pidns native ready|samspaces_native_pidns_init" "$KO" 2>/dev/null && HAS_N=1',
-    '    grep -aq "pid_impl=main is not built" "$KO" 2>/dev/null && HAS_M=0',
-    '    if [ "$HAS_N" -eq 1 ] && [ "$HAS_M" -eq 1 ]; then BACKENDS="both"; elif [ "$HAS_N" -eq 1 ]; then BACKENDS="native"; else BACKENDS="main"; fi',
-    '  fi',
-    'fi',
     '[ -f "$DATA/auto" ] && AUTO=1 || AUTO=0',
     '[ -f "$DATA/blocked" ] && BLOCKED=1 || BLOCKED=0',
     '[ -f "$DATA/insmod" ] && MARK=1 || MARK=0',
@@ -156,7 +137,6 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     'echo "###SAMSPACES:meta###"',
     'printf "release=%s\\n" "$REL"',
     'printf "kmi=%s\\n" "$KMI"',
-    'printf "pid_backends=%s\\n" "$BACKENDS"',
     'printf "moddir=%s\\n" "$MODDIR"',
     'printf "data=%s\\n" "$DATA"',
     'printf "auto=%s\\n" "$AUTO"',
@@ -285,12 +265,4 @@ export function setMockScenario(s: ScenarioKey) {
 
 export function getMockScenario(): ScenarioKey {
   return mockBackend.getScenario();
-}
-
-export function setMockFlavor(f: ResolvedFlavor) {
-  mockBackend.setFlavor(f);
-}
-
-export function getMockFlavor(): ResolvedFlavor {
-  return mockBackend.getFlavor();
 }

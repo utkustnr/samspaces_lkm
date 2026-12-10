@@ -63,24 +63,6 @@ export const PARAMS_SCHEMA: {
       desc: { zh: '将状态行追加在文件末尾', en: 'Append NS block at end of status' }
     },
     {
-      key: 'pid_impl',
-      type: 'enum',
-      def: 'main',
-      opts: {
-        zh: [['main', '默认'], ['native', '原生']],
-        en: [['main', 'main'], ['native', 'native']]
-      },
-      label: { zh: 'PID 后端', en: 'pid_impl' },
-      desc: { zh: '命名空间实现分支', en: 'PID namespace backend' }
-    },
-    {
-      key: 'nsproxy',
-      type: 'bool',
-      def: '0',
-      label: { zh: '接管生命周期', en: 'nsproxy' },
-      desc: { zh: '仅原生后端生效', en: 'Take over nsproxy lifecycle' }
-    },
-    {
       key: 'degrade',
       type: 'bool',
       def: '0',
@@ -165,11 +147,6 @@ export const I18N = {
     mainModDesc: '命名空间与进程通信核心',
     kmiSelectLabel: '目标 KMI 版本',
     kmiSelectDesc: '内核版本号未带 Android 标签 请选择要加载的 Android KMI',
-    flavorNames: {
-      standard: '版本: 标准版',
-      native: '版本: 单原生 native',
-      'main-native': '版本: 双模 main&native'
-    },
     devtmpfsModLabel: 'devtmpfs 模块',
     devtmpfsModDesc: '硬件直通 devtmpfs 文件系统支持',
     unloadBtn: '卸载',
@@ -343,11 +320,6 @@ export const I18N = {
     mainModDesc: 'Core namespace, SysV IPC and mqueue shim',
     kmiSelectLabel: 'Target KMI',
     kmiSelectDesc: 'Kernel release lacks Android tag pick which KMI to load',
-    flavorNames: {
-      standard: 'Flavor: standard',
-      native: 'Flavor: native',
-      'main-native': 'Flavor: main&native'
-    },
     devtmpfsModLabel: 'samspaces_devtmpfs',
     devtmpfsModDesc: 'devtmpfs filesystem for hardware access mode',
     unloadBtn: 'Unload',

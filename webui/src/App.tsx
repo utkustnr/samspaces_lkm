@@ -10,13 +10,11 @@ import {
   clearModuleLogs,
   fetchLogs,
   fetchStatus,
-  getMockFlavor,
   getMockScenario,
   installModules,
   isNativeHost,
   saveConfigText,
   setAutoBoot,
-  setMockFlavor,
   setMockScenario,
   unloadDevtmpfs
 } from './api/bridge';
@@ -32,20 +30,11 @@ import type {
   Lang,
   LogKind,
   ParamSpec,
-  ResolvedFlavor,
   ScenarioKey,
   StatusSnapshot,
   TabKey,
   ThemeMode
 } from './types';
-import {
-  effectiveMainDefaults,
-  getFlavorCapabilities,
-  harmonizeMainParams,
-  isBuildLockedFlavor,
-  resolveEffectiveFlavor,
-  serializeWithEffectiveDefaults
-} from './variants/flavor';
 
 function readStored(key: string): string | null {
   try {
@@ -69,6 +58,17 @@ function defaultStore(list: ParamSpec[]): Record<string, string> {
     out[item.key] = item.def;
   });
   return out;
+}
+
+function serializeParams(store: Record<string, string>, schema: ParamSpec[]): string {
+  const out: string[] = [];
+  schema.forEach((item) => {
+    const val = store[item.key] ?? item.def;
+    if (val !== item.def && val !== '') {
+      out.push(`${item.key}=${val}`);
+    }
+  });
+  return out.join(' ');
 }
 
 function upsertKmiLine(configText: string, kmi: string): string {
@@ -97,8 +97,6 @@ export function App() {
   const [tab, setTab] = useState<TabKey>('overview');
   const [logTab, setLogTab] = useState<LogKind>('module');
   const [scenario, setScenario] = useState<ScenarioKey>(() => getMockScenario());
-  const [previewFlavor, setPreviewFlavor] = useState<ResolvedFlavor>(() => getMockFlavor());
-  const flavorLocked = isBuildLockedFlavor();
 
   const [snapshot, setSnapshot] = useState<StatusSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
@@ -135,77 +133,57 @@ export function App() {
     writeStored('samspaces_lang', lang);
   }, [lang]);
 
-  const effectiveFlavor = useMemo(
-    () => resolveEffectiveFlavor(previewFlavor, native, snapshot),
-    [previewFlavor, native, snapshot]
-  );
-  const flavorCaps = useMemo(
-    () => getFlavorCapabilities(effectiveFlavor, snapshot),
-    [effectiveFlavor, snapshot]
-  );
-  const activeBackends = flavorCaps.backends;
-  const effectiveMainDefs = useMemo(
-    () => effectiveMainDefaults(activeBackends),
-    [activeBackends]
-  );
+  const applyConfigToForm = useCallback((snap: StatusSnapshot) => {
+    const parsed = parseSavedConfig(snap.savedConfigText);
 
-  const applyConfigToForm = useCallback(
-    (snap: StatusSnapshot, flavorOverride?: ResolvedFlavor) => {
-      const resolvedFl =
-        flavorOverride ?? resolveEffectiveFlavor(previewFlavor, native, snap);
-      const backends = getFlavorCapabilities(resolvedFl, snap).backends;
-      const parsed = parseSavedConfig(snap.savedConfigText);
+    const mainDefs = defaultStore(PARAMS_SCHEMA.common.concat(PARAMS_SCHEMA.diag));
+    const mainKnown = new Set(Object.keys(mainDefs));
+    const nextExtras: ExtraParam[] = [];
 
-      const mainDefs = effectiveMainDefaults(backends);
-      const mainKnown = new Set(Object.keys(mainDefs));
-      const nextExtras: ExtraParam[] = [];
+    const parseTokens = (
+      mod: 'samspaces_lkm' | 'samspaces_devtmpfs',
+      line: string,
+      known: Set<string>,
+      target: Record<string, string>
+    ) => {
+      line
+        .split(/\s+/)
+        .filter(Boolean)
+        .forEach((tok) => {
+          const eq = tok.indexOf('=');
+          if (eq <= 0) return;
+          const k = tok.slice(0, eq);
+          const v = tok.slice(eq + 1);
+          if (known.has(k)) {
+            target[k] = v;
+          } else {
+            nextExtras.push({ id: extraIdRef.current++, mod, key: k, val: v });
+          }
+        });
+    };
 
-      const parseTokens = (
-        mod: 'samspaces_lkm' | 'samspaces_devtmpfs',
-        line: string,
-        known: Set<string>,
-        target: Record<string, string>
-      ) => {
-        line
-          .split(/\s+/)
-          .filter(Boolean)
-          .forEach((tok) => {
-            const eq = tok.indexOf('=');
-            if (eq <= 0) return;
-            const k = tok.slice(0, eq);
-            const v = tok.slice(eq + 1);
-            if (known.has(k)) {
-              target[k] = v;
-            } else {
-              nextExtras.push({ id: extraIdRef.current++, mod, key: k, val: v });
-            }
-          });
-      };
+    parseTokens('samspaces_lkm', parsed.samspaces_lkm, mainKnown, mainDefs);
+    parseTokens('samspaces_devtmpfs', parsed.samspaces_devtmpfs, new Set(), {});
 
-      parseTokens('samspaces_lkm', parsed.samspaces_lkm, mainKnown, mainDefs);
-      parseTokens('samspaces_devtmpfs', parsed.samspaces_devtmpfs, new Set(), {});
+    const hasMultiKmi = snap.kmis.length > 1;
+    const nextKmi = hasMultiKmi
+      ? snap.kmis.includes(parsed.kmi)
+        ? parsed.kmi
+        : snap.kmis[0]
+      : '';
 
-      const hasMultiKmi = snap.kmis.length > 1;
-      const nextKmi = hasMultiKmi
-        ? snap.kmis.includes(parsed.kmi)
-          ? parsed.kmi
-          : snap.kmis[0]
-        : '';
-
-      const hasMods = parsed.modules.length > 0;
-      setSelectedKmi(nextKmi);
-      setModMainEnabled(hasMods ? parsed.modules.includes('samspaces_lkm') : true);
-      setModDevtmpfsEnabled(
-        snap.hasDevtmpfsKo && (hasMods ? parsed.modules.includes('samspaces_devtmpfs') : true)
-      );
-      setFormMain(harmonizeMainParams(mainDefs, backends));
-      setExtraParams(nextExtras);
-    },
-    [native, previewFlavor]
-  );
+    const hasMods = parsed.modules.length > 0;
+    setSelectedKmi(nextKmi);
+    setModMainEnabled(hasMods ? parsed.modules.includes('samspaces_lkm') : true);
+    setModDevtmpfsEnabled(
+      snap.hasDevtmpfsKo && (hasMods ? parsed.modules.includes('samspaces_devtmpfs') : true)
+    );
+    setFormMain(mainDefs);
+    setExtraParams(nextExtras);
+  }, []);
 
   const loadAll = useCallback(
-    async (syncForm: boolean, toast?: string, flavorOverride?: ResolvedFlavor) => {
+    async (syncForm: boolean, toast?: string) => {
       setBusy(true);
       try {
         const [snap, modLogs, kLogs] = await Promise.all([
@@ -217,7 +195,7 @@ export function App() {
         setModuleLogs(modLogs);
         setDmesgLogs(kLogs);
         if (syncForm) {
-          applyConfigToForm(snap, flavorOverride);
+          applyConfigToForm(snap);
         }
         if (toast) showToast(toast);
       } catch (err) {
@@ -246,11 +224,7 @@ export function App() {
         .map((p) => `${p.k}=${p.v}`)
         .join(' ');
 
-    const mainArgs = serializeWithEffectiveDefaults(
-      formMain,
-      PARAMS_SCHEMA.common.concat(PARAMS_SCHEMA.diag),
-      effectiveMainDefs
-    );
+    const mainArgs = serializeParams(formMain, PARAMS_SCHEMA.common.concat(PARAMS_SCHEMA.diag));
     const fullMain = [mainArgs, extraFor('samspaces_lkm')].filter(Boolean).join(' ');
     const fullDevtmpfs = extraFor('samspaces_devtmpfs');
 
@@ -262,15 +236,7 @@ export function App() {
     if (fullMain) lines.push(`samspaces_lkm=${fullMain}`);
     if (fullDevtmpfs) lines.push(`samspaces_devtmpfs=${fullDevtmpfs}`);
     return lines.join('\n');
-  }, [
-    snapshot,
-    selectedKmi,
-    modMainEnabled,
-    modDevtmpfsEnabled,
-    formMain,
-    extraParams,
-    effectiveMainDefs
-  ]);
+  }, [snapshot, selectedKmi, modMainEnabled, modDevtmpfsEnabled, formMain, extraParams]);
 
   const unsaved = snapshot ? previewText !== snapshot.savedConfigText : false;
   const savedKmi = useMemo(
@@ -296,13 +262,6 @@ export function App() {
     setScenario(next);
     setInstallPulse(0);
     void loadAll(true);
-  };
-
-  const handleFlavorChange = (next: ResolvedFlavor) => {
-    setMockFlavor(next);
-    setPreviewFlavor(next);
-    setInstallPulse(0);
-    void loadAll(true, undefined, next);
   };
 
   const handleToggleAuto = async (enable: boolean) => {
@@ -402,21 +361,11 @@ export function App() {
     }
   };
 
-  const handleChangeMain = (key: string, val: string) => {
-    setFormMain((prev) => {
-      const next = { ...prev, [key]: val };
-      if (key === 'pid_impl' && val !== 'native') {
-        next.nsproxy = '0';
-      }
-      return next;
-    });
-  };
-
   const handleResetDefaults = () => {
     setSelectedKmi(snapshot && snapshot.kmis.length > 1 ? snapshot.kmis[0] : '');
     setModMainEnabled(true);
     setModDevtmpfsEnabled(Boolean(snapshot?.hasDevtmpfsKo));
-    setFormMain(effectiveMainDefaults(activeBackends));
+    setFormMain(defaultStore(PARAMS_SCHEMA.common.concat(PARAMS_SCHEMA.diag)));
     setExtraParams([]);
     showToast(dict.toasts.reset);
   };
@@ -476,19 +425,6 @@ export function App() {
             </span>
           </div>
           <div className="top-actions">
-            {!native && !flavorLocked && (
-              <select
-                className="select-pill"
-                value={previewFlavor}
-                onChange={(e) => handleFlavorChange(e.target.value as ResolvedFlavor)}
-              >
-                {(['standard', 'native', 'main-native'] as ResolvedFlavor[]).map((fl) => (
-                  <option key={fl} value={fl}>
-                    {dict.flavorNames[fl]}
-                  </option>
-                ))}
-              </select>
-            )}
             {!native && (
               <select
                 className="select-pill"
@@ -565,8 +501,6 @@ export function App() {
               snapshot={snapshot}
               busy={busy}
               selectedKmi={selectedKmi}
-              activeBackends={activeBackends}
-              effectiveMainDefs={effectiveMainDefs}
               modMainEnabled={modMainEnabled}
               modDevtmpfsEnabled={modDevtmpfsEnabled}
               formMain={formMain}
@@ -576,7 +510,7 @@ export function App() {
               onSelectKmi={setSelectedKmi}
               onToggleModMain={setModMainEnabled}
               onToggleModDevtmpfs={setModDevtmpfsEnabled}
-              onChangeMain={handleChangeMain}
+              onChangeMain={(k, v) => setFormMain((prev) => ({ ...prev, [k]: v }))}
               onAddExtra={() =>
                 setExtraParams((prev) => [
                   ...prev,

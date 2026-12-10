@@ -7,15 +7,7 @@ export type Lang = 'zh' | 'en';
 export type TabKey = 'overview' | 'config' | 'logs';
 export type LogKind = 'module' | 'dmesg';
 export type ThemeMode = 'auto' | 'light' | 'dark';
-export type PidBackendMask = 'main' | 'native' | 'both' | 'unknown';
-export type BuildFlavor = 'auto' | 'standard' | 'native' | 'main-native';
-export type ResolvedFlavor = 'standard' | 'native' | 'main-native';
 export type ScenarioKey = 'full' | 'degraded' | 'untrusted' | 'multiKmi' | 'unloaded' | 'blocked';
-
-export interface FlavorCapabilities {
-  flavor: ResolvedFlavor;
-  backends: PidBackendMask;
-}
 
 export type ParamType = 'bool' | 'enum' | 'str' | 'num';
 
@@ -60,9 +52,6 @@ export interface RuntimeInfo {
   gate: string;
   hookRoutePolicy: string;
   pidns: string;
-  pidnsImpl: string;
-  pidnsBackends: string;
-  nsproxy: string;
   ipcns: string;
   mqueueFs: string;
   mqueueShim: string;
@@ -91,7 +80,6 @@ export interface FeaturesData {
 export interface StatusMeta {
   release: string;
   kmi: string;
-  pidBackends: PidBackendMask;
   moddir: string;
   data: string;
   auto: boolean;

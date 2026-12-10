@@ -7,7 +7,6 @@ import type {
   FeaturesData,
   HookEntry,
   LayoutEntry,
-  PidBackendMask,
   RuntimeInfo,
   SavedConfigMap,
   StatusSnapshot
@@ -61,9 +60,6 @@ function emptyRuntime(): RuntimeInfo {
     gate: 'global',
     hookRoutePolicy: 'auto',
     pidns: 'off',
-    pidnsImpl: 'main',
-    pidnsBackends: 'main',
-    nsproxy: '0',
     ipcns: 'off',
     mqueueFs: 'off',
     mqueueShim: 'no',
@@ -172,16 +168,9 @@ export function parseFeaturesText(text: string): FeaturesData | null {
         case 'hook_route_policy':
           runtime.hookRoutePolicy = state;
           break;
-        case 'pidns': {
+        case 'pidns':
           runtime.pidns = state;
-          const implM = detail.match(/impl=(\S+)/);
-          const backM = detail.match(/backends=(\S+)/);
-          const nspM = detail.match(/nsproxy=(\S+)/);
-          if (implM) runtime.pidnsImpl = implM[1];
-          if (backM) runtime.pidnsBackends = backM[1];
-          if (nspM) runtime.nsproxy = nspM[1];
           break;
-        }
         case 'ipcns':
           runtime.ipcns = state;
           break;
@@ -250,15 +239,11 @@ export function parseStatusOutput(rawText: string): StatusSnapshot {
   const defaultConfig = `modules=${defMods.join(' ')}`;
   const rawConfig = (sections.config || []).join('\n').trim();
   const configText = /^modules=/m.test(rawConfig) ? rawConfig : defaultConfig;
-  const pidBackends = (['main', 'native', 'both'].includes(metaKv.pid_backends || '')
-    ? metaKv.pid_backends
-    : 'unknown') as PidBackendMask;
 
   return {
     meta: {
       release: metaKv.release || '',
       kmi: metaKv.kmi || '',
-      pidBackends,
       moddir: metaKv.moddir || '',
       data: metaKv.data || '/data/adb/samspaces',
       auto: metaKv.auto === '1',

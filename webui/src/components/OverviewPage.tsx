@@ -81,16 +81,9 @@ export function OverviewPage({
     heroKey = 'full';
   }
 
-  const loadedMods: { mod: string; detail?: string }[] = [];
+  const loadedMods: { mod: string }[] = [];
   if (snapshot.loaded) {
-    const rtBack = f?.runtime.pidnsBackends || snapshot.meta.pidBackends;
-    const rtDetail =
-      rtBack === 'native'
-        ? 'native'
-        : rtBack === 'both'
-          ? `both/${f?.runtime.pidnsImpl || 'main'}`
-          : undefined;
-    loadedMods.push({ mod: 'samspaces_lkm', detail: rtDetail });
+    loadedMods.push({ mod: 'samspaces_lkm' });
   }
   if (snapshot.devtmpfsLoaded) {
     loadedMods.push({ mod: 'samspaces_devtmpfs' });
@@ -188,14 +181,7 @@ export function OverviewPage({
     ? [
         {
           title: dict.subsystems.pidns,
-          sub:
-            f.runtime.pidns === 'ready'
-              ? zh
-                ? `后端 ${f.runtime.pidnsImpl}`
-                : `backend ${f.runtime.pidnsImpl}`
-              : zh
-                ? '未启用'
-                : 'disabled',
+          sub: f.runtime.pidns === 'ready' ? (zh ? '已启用' : 'active') : zh ? '未启用' : 'disabled',
           badge:
             f.runtime.pidns === 'ready'
               ? { text: dict.badges.active, cls: 'chip-ok' }
@@ -467,7 +453,6 @@ export function OverviewPage({
               <div className="metric-pill" key={item.mod}>
                 <span className="status-dot ok" />
                 <span className="metric-v">{item.mod}</span>
-                {item.detail && <span className="metric-k">{item.detail}</span>}
               </div>
             ))
           ) : (

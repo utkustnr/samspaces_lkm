@@ -4,7 +4,7 @@
  */
 
 import { getLangStrings, PARAMS_SCHEMA } from '../i18n';
-import type { ExtraParam, Lang, ParamSpec, PidBackendMask, StatusSnapshot } from '../types';
+import type { ExtraParam, Lang, ParamSpec, StatusSnapshot } from '../types';
 import { CloseIcon } from './Icons';
 import { MduiSegmentedGroup, MduiSwitch } from './MduiControls';
 
@@ -13,8 +13,6 @@ interface ParamsPageProps {
   snapshot: StatusSnapshot;
   busy: boolean;
   selectedKmi: string;
-  activeBackends: PidBackendMask;
-  effectiveMainDefs: Record<string, string>;
   modMainEnabled: boolean;
   modDevtmpfsEnabled: boolean;
   formMain: Record<string, string>;
@@ -38,8 +36,6 @@ export function ParamsPage({
   snapshot,
   busy,
   selectedKmi,
-  activeBackends,
-  effectiveMainDefs,
   modMainEnabled,
   modDevtmpfsEnabled,
   formMain,
@@ -66,47 +62,15 @@ export function ParamsPage({
   const availText = zh ? `${availCount} 个可用模块` : `${availCount} available`;
   const multiKmi = snapshot.kmis.length > 1;
 
-  const isOptionDisabled = (item: ParamSpec, optVal: string) => {
-    if (item.key !== 'pid_impl') return false;
-    if (activeBackends === 'main' && optVal === 'native') return true;
-    if (activeBackends === 'native' && optVal === 'main') return true;
-    return false;
-  };
-
-  const isParamDisabled = (item: ParamSpec) => {
-    if (item.key === 'nsproxy') {
-      return activeBackends === 'main' || formMain.pid_impl !== 'native';
-    }
-    return false;
-  };
-
-  const paramDesc = (item: ParamSpec) => {
-    if (item.key === 'pid_impl' && activeBackends === 'main') {
-      return zh ? '当前模块仅编入默认后端' : 'Only main backend built';
-    }
-    if (item.key === 'pid_impl' && activeBackends === 'native') {
-      return zh ? '当前模块仅编入原生后端 已禁用非原生模式' : 'Only native backend built main disabled';
-    }
-    if (item.key === 'nsproxy' && activeBackends === 'main') {
-      return zh ? '未编入原生后端 不可用' : 'Unavailable without native backend';
-    }
-    if (item.key === 'nsproxy' && formMain.pid_impl !== 'native') {
-      return zh ? '需先将 PID 后端切为原生' : 'Requires native PID backend';
-    }
-    return item.desc[lang];
-  };
-
   const renderGroup = (
     list: ParamSpec[],
     store: Record<string, string>,
-    defaults: Record<string, string>,
     onChange: (k: string, v: string) => void
   ) =>
     list.map((item) => {
-      const defVal = defaults[item.key] ?? item.def;
+      const defVal = item.def;
       const val = store[item.key] ?? defVal;
       const isGreen = item.type === 'bool' ? val === '1' : val !== defVal;
-      const disabled = isParamDisabled(item);
 
       return (
         <div className="row" key={item.key}>
@@ -117,13 +81,12 @@ export function ParamsPage({
                 {`${dict.currentValPrefix}${val}`}
               </span>
             </div>
-            <div className="row-desc">{paramDesc(item)}</div>
+            <div className="row-desc">{item.desc[lang]}</div>
           </div>
 
           {item.type === 'bool' && (
             <MduiSwitch
               checked={val === '1'}
-              disabled={disabled}
               onChange={(checked) => onChange(item.key, checked ? '1' : '0')}
             />
           )}
@@ -131,11 +94,7 @@ export function ParamsPage({
           {item.type === 'enum' && item.opts && (
             <MduiSegmentedGroup value={val} onChange={(next) => onChange(item.key, next)}>
               {item.opts[lang].map(([optVal, optLabel]) => (
-                <mdui-segmented-button
-                  key={optVal}
-                  value={optVal}
-                  disabled={isOptionDisabled(item, optVal)}
-                >
+                <mdui-segmented-button key={optVal} value={optVal}>
                   {optLabel}
                 </mdui-segmented-button>
               ))}
@@ -197,8 +156,6 @@ export function ParamsPage({
           <div className="row-info">
             <div className="row-label">
               <span>{dict.mainModLabel}</span>
-              {activeBackends === 'native' && <span className="chip chip-ok">native</span>}
-              {activeBackends === 'both' && <span className="chip chip-info">main&amp;native</span>}
             </div>
             <div className="row-desc">{dict.mainModDesc}</div>
           </div>
@@ -221,7 +178,7 @@ export function ParamsPage({
         <div className="card-title">
           <span>{dict.commonParamsTitle}</span>
         </div>
-        {renderGroup(PARAMS_SCHEMA.common, formMain, effectiveMainDefs, onChangeMain)}
+        {renderGroup(PARAMS_SCHEMA.common, formMain, onChangeMain)}
       </div>
 
       <details className="fold">
@@ -230,7 +187,7 @@ export function ParamsPage({
           <span className="chip chip-warn">{dict.advancedTag}</span>
         </summary>
         <div className="fold-body">
-          {renderGroup(PARAMS_SCHEMA.diag, formMain, effectiveMainDefs, onChangeMain)}
+          {renderGroup(PARAMS_SCHEMA.diag, formMain, onChangeMain)}
         </div>
       </details>
 

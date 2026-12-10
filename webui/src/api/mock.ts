@@ -7,12 +7,9 @@ import { PARAMS_SCHEMA } from '../i18n';
 import type {
   FeaturesData,
   LogKind,
-  PidBackendMask,
-  ResolvedFlavor,
   ScenarioKey,
   StatusSnapshot
 } from '../types';
-import { getCompiledFlavor } from '../variants/flavor';
 import { parseSavedConfig } from './parser';
 
 function kvToObj(str: string, base: Record<string, string>): Record<string, string> {
@@ -27,7 +24,7 @@ function kvToObj(str: string, base: Record<string, string>): Record<string, stri
   return out;
 }
 
-function makeFullFeatures(backends: PidBackendMask = 'main', impl: 'main' | 'native' = 'main'): FeaturesData {
+function makeFullFeatures(): FeaturesData {
   return {
     capabilities: {
       ipc_ns: { owner: 'module', reason: '' },
@@ -47,7 +44,6 @@ function makeFullFeatures(backends: PidBackendMask = 'main', impl: 'main' | 'nat
     hooks: [
       { name: 'create_new_namespaces', route: 'text', state: 'installed' },
       { name: 'copy_namespaces', route: 'text', state: 'installed' },
-      { name: 'free_nsproxy', route: 'text', state: 'installed' },
       { name: 'proc_ns_dir_lookup', route: 'slot', state: 'installed' },
       { name: 'proc_pid_status', route: 'text', state: 'installed' }
     ],
@@ -58,9 +54,6 @@ function makeFullFeatures(backends: PidBackendMask = 'main', impl: 'main' | 'nat
       gate: 'global',
       hookRoutePolicy: 'auto',
       pidns: 'ready',
-      pidnsImpl: impl,
-      pidnsBackends: backends,
-      nsproxy: impl === 'native' ? '1' : '0',
       ipcns: 'ready',
       mqueueFs: 'up',
       mqueueShim: 'yes',
@@ -75,23 +68,14 @@ function makeFullFeatures(backends: PidBackendMask = 'main', impl: 'main' | 'nat
   };
 }
 
-function flavorDefaultBackends(flavor: ResolvedFlavor): PidBackendMask {
-  if (flavor === 'native') return 'native';
-  if (flavor === 'main-native') return 'both';
-  return 'main';
-}
-
-function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusSnapshot {
-  const baseBackends = flavorDefaultBackends(flavor);
-  const baseImpl: 'main' | 'native' = baseBackends === 'native' ? 'native' : 'main';
-  const fullFeatures = makeFullFeatures(baseBackends, baseImpl);
+function makeScenarioSnapshot(key: ScenarioKey): StatusSnapshot {
+  const fullFeatures = makeFullFeatures();
 
   if (key === 'full') {
     return {
       meta: {
         release: '6.12.38-android16-5-g8c67d4274c0a-ab14275539-4k',
         kmi: 'android16-6.12',
-        pidBackends: baseBackends,
         moddir: '/data/adb/modules/samspaces',
         data: '/data/adb/samspaces',
         auto: true,
@@ -106,7 +90,7 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
       hasDevtmpfsKo: true,
       devtmpfsStatus: '701 nodes, fs registered',
       savedConfigText: 'modules=samspaces_lkm samspaces_devtmpfs',
-      activeMainParams: { route: '0', gate: '0', mqueue: '1', nspid: '1', pid_impl: baseImpl },
+      activeMainParams: { route: '0', gate: '0', mqueue: '1', nspid: '1' },
       activeDevtmpfsParams: {},
       features: fullFeatures
     };
@@ -116,7 +100,6 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
       meta: {
         release: '6.12.38-android16-5-g8c67d4274c0a-ab14275539-4k',
         kmi: 'android16-6.12',
-        pidBackends: baseBackends,
         moddir: '/data/adb/modules/samspaces',
         data: '/data/adb/samspaces',
         auto: true,
@@ -137,8 +120,7 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
         gate: '1',
         nspid_append: '1',
         degrade: '1',
-        verbose: '1',
-        pid_impl: baseImpl
+        verbose: '1'
       },
       activeDevtmpfsParams: {},
       features: {
@@ -166,8 +148,6 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
           degrade: 'yes',
           gate: 'gated',
           hookRoutePolicy: 'kprobe',
-          pidnsImpl: baseImpl,
-          pidnsBackends: baseBackends,
           mqueueFs: 'off',
           mqueueShim: 'no',
           nspidInsert: 'append',
@@ -182,7 +162,6 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
       meta: {
         release: '6.6.77-android15-0-g12345678',
         kmi: 'android15-6.6',
-        pidBackends: baseBackends,
         moddir: '/data/adb/modules/samspaces',
         data: '/data/adb/samspaces',
         auto: false,
@@ -197,7 +176,7 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
       hasDevtmpfsKo: false,
       devtmpfsStatus: '',
       savedConfigText: 'modules=samspaces_lkm\nsamspaces_lkm=degrade=1',
-      activeMainParams: { degrade: '1', pid_impl: baseImpl },
+      activeMainParams: { degrade: '1' },
       activeDevtmpfsParams: {},
       features: {
         ...fullFeatures,
@@ -230,7 +209,6 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
       meta: {
         release: '5.10.209-perf-g81a2b3c',
         kmi: '',
-        pidBackends: baseBackends,
         moddir: '/data/adb/modules/samspaces',
         data: '/data/adb/samspaces',
         auto: false,
@@ -255,7 +233,6 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
       meta: {
         release: '6.12.38-android16-5-g8c67d4274c0a-ab14275539-4k',
         kmi: 'android16-6.12',
-        pidBackends: baseBackends,
         moddir: '/data/adb/modules/samspaces',
         data: '/data/adb/samspaces',
         auto: false,
@@ -279,7 +256,6 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
     meta: {
       release: '6.12.38-android16-5-g8c67d4274c0a-ab14275539-4k',
       kmi: 'android16-6.12',
-      pidBackends: baseBackends,
       moddir: '/data/adb/modules/samspaces',
       data: '/data/adb/samspaces',
       auto: true,
@@ -300,22 +276,20 @@ function makeScenarioSnapshot(key: ScenarioKey, flavor: ResolvedFlavor): StatusS
   };
 }
 
-function makeAllCache(flavor: ResolvedFlavor): Record<ScenarioKey, StatusSnapshot> {
+function makeAllCache(): Record<ScenarioKey, StatusSnapshot> {
   return {
-    full: makeScenarioSnapshot('full', flavor),
-    degraded: makeScenarioSnapshot('degraded', flavor),
-    untrusted: makeScenarioSnapshot('untrusted', flavor),
-    multiKmi: makeScenarioSnapshot('multiKmi', flavor),
-    unloaded: makeScenarioSnapshot('unloaded', flavor),
-    blocked: makeScenarioSnapshot('blocked', flavor)
+    full: makeScenarioSnapshot('full'),
+    degraded: makeScenarioSnapshot('degraded'),
+    untrusted: makeScenarioSnapshot('untrusted'),
+    multiKmi: makeScenarioSnapshot('multiKmi'),
+    unloaded: makeScenarioSnapshot('unloaded'),
+    blocked: makeScenarioSnapshot('blocked')
   };
 }
 
 class MockBackend {
   private scenario: ScenarioKey = 'full';
-  private flavor: ResolvedFlavor =
-    getCompiledFlavor() === 'auto' ? 'standard' : (getCompiledFlavor() as ResolvedFlavor);
-  private cache: Record<ScenarioKey, StatusSnapshot> = makeAllCache(this.flavor);
+  private cache: Record<ScenarioKey, StatusSnapshot> = makeAllCache();
   private moduleLogs: string[] = [
     '11-21 00:12:04 [boot] insmod samspaces_lkm params=[] rc=0',
     '11-21 00:18:30 [ctl] config saved'
@@ -340,14 +314,6 @@ class MockBackend {
     return this.scenario;
   }
 
-  setFlavor(next: ResolvedFlavor) {
-    this.flavor = next;
-    this.cache = makeAllCache(next);
-  }
-
-  getFlavor(): ResolvedFlavor {
-    return this.flavor;
-  }
 
   getStatus(): StatusSnapshot {
     return structuredClone(this.cache[this.scenario]);
@@ -371,25 +337,18 @@ class MockBackend {
   install(overrideConf?: string) {
     const snap = this.cache[this.scenario];
     const conf = parseSavedConfig(overrideConf || snap.savedConfigText);
-    const backends = snap.meta.pidBackends;
-    const defImpl: 'main' | 'native' = backends === 'native' ? 'native' : 'main';
-
     const defMain: Record<string, string> = {};
     PARAMS_SCHEMA.common.concat(PARAMS_SCHEMA.diag).forEach((i) => {
-      defMain[i.key] = i.key === 'pid_impl' ? defImpl : i.def;
+      defMain[i.key] = i.def;
     });
-
     const parsedMain = kvToObj(conf.samspaces_lkm, defMain);
-    if (backends === 'native') parsedMain.pid_impl = 'native';
-    if (backends === 'main') parsedMain.pid_impl = 'main';
-    const activeImpl: 'main' | 'native' = parsedMain.pid_impl === 'native' ? 'native' : 'main';
 
     snap.loaded = conf.modules.includes('samspaces_lkm');
     snap.devtmpfsLoaded = snap.hasDevtmpfsKo && conf.modules.includes('samspaces_devtmpfs');
     snap.devtmpfsStatus = snap.devtmpfsLoaded ? '701 nodes, fs registered' : '';
     snap.activeMainParams = parsedMain;
     snap.activeDevtmpfsParams = kvToObj(conf.samspaces_devtmpfs, {});
-    snap.features = snap.loaded ? makeFullFeatures(backends, activeImpl) : null;
+    snap.features = snap.loaded ? makeFullFeatures() : null;
     if (snap.loaded) {
       const kmiNote = conf.kmi ? ` (${conf.kmi})` : '';
       this.moduleLogs.push(
