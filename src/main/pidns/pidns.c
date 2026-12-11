@@ -154,7 +154,7 @@ __nocfi noinline struct pid_namespace *samspaces_lkm_pidns_create(struct pid_nam
 		parent = &init_pid_ns;
 
 	level = samspaces_lkm_pidns_level(parent) + 1;
-	if (level > MAX_PID_NS_LEVEL)
+	if (level > MAX_PID_NS_LEVEL - 1)
 		return ERR_PTR(-ENOSPC);
 
 	ns = kmem_cache_zalloc(samspaces_lkm_pidns_cachep, GFP_KERNEL);
@@ -341,8 +341,6 @@ void samspaces_lkm_reset_task_ns_refs(void)
 
 			if (samspaces_lkm_pidns_is_ours(
 				    samspaces_lkm_nsproxy_pid_ns_for_children(nsp))) {
-				samspaces_lkm_pidns_put(
-					samspaces_lkm_nsproxy_pid_ns_for_children(nsp));
 				samspaces_lkm_nsproxy_set_pid_ns_for_children(
 					nsp, &init_pid_ns);
 			}
@@ -606,23 +604,29 @@ static __nocfi noinline void samspaces_lkm_pidns_do_zap(struct pid_namespace *ns
 
 	samspaces_lkm_ks.disable_pid_allocation(ns);
 
-	rcu_read_lock();
-	/*
-	 * a stock image may not export tasklist_lock. without it the walk stays
-	 * rcu protected but loses the task list serialization, which is what the
-	 * zapper can afford: it only sends SIGKILL to what it finds
-	 */
-	if (samspaces_lkm_ks_tasklist_lock)
-		read_lock(samspaces_lkm_ks_tasklist_lock);
-	idr_for_each_entry_continue(samspaces_lkm_pidns_idr(ns), pid, nr) {
-		task = pid_task(pid, PIDTYPE_PID);
-		if (task && !__fatal_signal_pending(task))
-			samspaces_lkm_ks.group_send_sig_info(SIGKILL, SEND_SIG_PRIV, task,
-						  PIDTYPE_MAX);
+	for (rounds = 0; rounds < 2; rounds++) {
+		nr = 2;
+		rcu_read_lock();
+		/*
+		 * a stock image may not export tasklist_lock. without it the walk stays
+		 * rcu protected but loses the task list serialization, which is what the
+		 * zapper can afford: it only sends SIGKILL to what it finds
+		 */
+		if (samspaces_lkm_ks_tasklist_lock)
+			read_lock(samspaces_lkm_ks_tasklist_lock);
+		idr_for_each_entry_continue(samspaces_lkm_pidns_idr(ns), pid, nr) {
+			task = pid_task(pid, PIDTYPE_PID);
+			if (task && !__fatal_signal_pending(task))
+				samspaces_lkm_ks.group_send_sig_info(SIGKILL, SEND_SIG_PRIV, task,
+							  PIDTYPE_MAX);
+		}
+		if (samspaces_lkm_ks_tasklist_lock)
+			read_unlock(samspaces_lkm_ks_tasklist_lock);
+		rcu_read_unlock();
+		if (samspaces_lkm_pidns_pid_allocated(ns) <= 1)
+			break;
+		msleep(10);
 	}
-	if (samspaces_lkm_ks_tasklist_lock)
-		read_unlock(samspaces_lkm_ks_tasklist_lock);
-	rcu_read_unlock();
 
 	do {
 		rc = samspaces_lkm_ks.kernel_wait4(-1, NULL, __WALL, NULL);
@@ -751,6 +755,9 @@ __nocfi noinline void samspaces_lkm_pidns_exit_cleanup(struct task_struct *task)
 
 	if (samspaces_lkm_pidns_child_reaper(ns) != task)
 		return;
+	if (samspaces_lkm_task_signal(task) &&
+	    atomic_read(&samspaces_lkm_task_signal(task)->live) > 1)
+		return;
 
 	samspaces_lkm_ks.disable_pid_allocation(ns);
 
@@ -823,6 +830,16 @@ static void samspaces_lkm_pidns_retire_reapers(void)
 	spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
 }
 
+void samspaces_lkm_pidns_stop_reaper(void)
+{
+	samspaces_lkm_pidns_retire_reapers();
+
+	if (samspaces_lkm_reaper_task) {
+		kthread_stop(samspaces_lkm_reaper_task);
+		samspaces_lkm_reaper_task = NULL;
+	}
+}
+
 __nocfi noinline void samspaces_lkm_pidns_exit(void)
 {
 	struct samspaces_lkm_pidns_entry *e;
@@ -834,12 +851,7 @@ __nocfi noinline void samspaces_lkm_pidns_exit(void)
 	if (!samspaces_lkm_pidns_cachep)
 		return;
 
-	samspaces_lkm_pidns_retire_reapers();
-
-	if (samspaces_lkm_reaper_task) {
-		kthread_stop(samspaces_lkm_reaper_task);
-		samspaces_lkm_reaper_task = NULL;
-	}
+	samspaces_lkm_pidns_stop_reaper();
 
 	spin_lock_irqsave(&samspaces_lkm_zap_lock, flags);
 	INIT_LIST_HEAD(&samspaces_lkm_zap_list);

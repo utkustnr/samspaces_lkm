@@ -122,15 +122,17 @@ void *samspaces_lkm_task_undo_list(struct task_struct *tsk)
 	return ul;
 }
 
-void samspaces_lkm_task_undo_list_set(struct task_struct *tsk, void *ul)
+int samspaces_lkm_task_undo_list_set(struct task_struct *tsk, void *ul)
 {
 	struct samspaces_lkm_task_ipc *e = samspaces_lkm_task_ipc_get(tsk, ul != NULL);
 
-	if (e) {
-		spin_lock(&samspaces_lkm_task_ipc_lock);
-		e->undo_list = ul;
-		spin_unlock(&samspaces_lkm_task_ipc_lock);
-	}
+	if (!e)
+		return ul ? -ENOMEM : 0;
+
+	spin_lock(&samspaces_lkm_task_ipc_lock);
+	e->undo_list = ul;
+	spin_unlock(&samspaces_lkm_task_ipc_lock);
+	return 0;
 }
 
 

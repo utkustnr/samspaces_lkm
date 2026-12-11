@@ -83,7 +83,7 @@ static inline samspaces_lkm_msg_bucket_t *samspaces_lkm_msg_bucket_create(void)
 static inline void *samspaces_lkm_msg_alloc(samspaces_lkm_msg_bucket_t *buckets,
 					size_t size)
 {
-	return kmem_buckets_alloc(buckets, size, GFP_KERNEL);
+	return kmem_buckets_alloc(buckets, size, GFP_KERNEL_ACCOUNT);
 }
 #else
 typedef void samspaces_lkm_msg_bucket_t;
@@ -96,7 +96,7 @@ static inline samspaces_lkm_msg_bucket_t *samspaces_lkm_msg_bucket_create(void)
 static inline void *samspaces_lkm_msg_alloc(samspaces_lkm_msg_bucket_t *buckets,
 					size_t size)
 {
-	return kmalloc(size, GFP_KERNEL);
+	return kmalloc(size, GFP_KERNEL_ACCOUNT);
 }
 #endif
 

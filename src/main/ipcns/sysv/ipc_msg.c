@@ -116,12 +116,13 @@ static void samspaces_lkm_msg_acct_exit(struct ipc_namespace *ns)
 
 	mutex_lock(&samspaces_lkm_msg_acct_lock);
 	a = samspaces_lkm_msg_acct_get(ns);
-	if (a) {
+	if (a)
 		list_del_rcu(&a->list);
+	mutex_unlock(&samspaces_lkm_msg_acct_lock);
+	if (a) {
 		synchronize_rcu();
 		kfree(a);
 	}
-	mutex_unlock(&samspaces_lkm_msg_acct_lock);
 }
 
 static void samspaces_lkm_msg_acct_add(struct ipc_namespace *ns, long bytes, long hdrs)
@@ -649,10 +650,12 @@ static int msgctl_info(struct ipc_namespace *ns, int msqid,
 	max_idx = ipc_get_maxidx(&msg_ids(ns));
 	up_read(&msg_ids(ns).rwsem);
 	if (cmd == MSG_INFO) {
-		msginfo->msgmap = min_t(int, samspaces_lkm_msg_acct_hdrs_read(ns),
-				     INT_MAX);
-		msginfo->msgtql = min_t(int, samspaces_lkm_msg_acct_bytes_read(ns),
-				     INT_MAX);
+		msginfo->msgmap = (int)min_t(long,
+					     max(0L, samspaces_lkm_msg_acct_hdrs_read(ns)),
+					     INT_MAX);
+		msginfo->msgtql = (int)min_t(long,
+					     max(0L, samspaces_lkm_msg_acct_bytes_read(ns)),
+					     INT_MAX);
 	} else {
 		msginfo->msgmap = MSGMAP;
 		msginfo->msgpool = MSGPOOL;

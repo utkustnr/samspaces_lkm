@@ -135,7 +135,7 @@ static __nocfi noinline void samspaces_lkm_status_append_block(struct seq_file *
 					  struct pid_namespace *ns,
 					  struct pid *pid)
 {
-	samspaces_lkm_put_str(m, "\nNStgid:");
+	samspaces_lkm_put_str(m, "NStgid:");
 	samspaces_lkm_ns_lines(m, task, ns, pid, PIDTYPE_TGID);
 	samspaces_lkm_put_str(m, "\nNSpid:");
 	samspaces_lkm_ns_lines(m, task, ns, pid, PIDTYPE_PID);
@@ -206,7 +206,7 @@ static bool samspaces_lkm_status_insert(struct seq_file *m, struct task_struct *
 		return true;
 
 	len = samspaces_lkm_ns_block(block, sizeof(block), task, ns, pid);
-	if (len <= 0 || count + len > size)
+	if (len <= 0 || count + len >= size)
 		return false;
 
 	memmove(buf + at + len, buf + at, count - at);
@@ -226,7 +226,7 @@ SAMSPACES_LKM_ENTRY __nocfi noinline int samspaces_lkm_status_wrap(struct seq_fi
 	ret = ds_hook_call_orig(&samspaces_lkm_status_hook, samspaces_lkm_status_orig)(
 		m, ns, pid, task);
 	ds_hook_leave(&samspaces_lkm_status_hook);
-	if (ret || !task || !pid)
+	if (ret || !task || !pid || !ns)
 		return ret;
 
 	if (samspaces_lkm_status_can_insert &&

@@ -52,6 +52,7 @@
 #include <linux/device.h>
 #include <linux/kobject.h>
 #include <linux/kthread.h>
+#include <linux/wait.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/shmem_fs.h>

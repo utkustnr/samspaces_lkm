@@ -30,7 +30,7 @@ unsigned long samspaces_lkm_do_mmap(struct file *file, unsigned long addr,
 
 
 void *samspaces_lkm_task_undo_list(struct task_struct *tsk);
-void samspaces_lkm_task_undo_list_set(struct task_struct *tsk, void *ul);
+int samspaces_lkm_task_undo_list_set(struct task_struct *tsk, void *ul);
 struct list_head *samspaces_lkm_task_shm_clist(struct task_struct *tsk);
 struct list_head *samspaces_lkm_task_shm_clist_peek(struct task_struct *tsk);
 

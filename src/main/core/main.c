@@ -211,6 +211,9 @@ static int __init samspaces_lkm_init(void)
 	}
 
 	samspaces_lkm_ready = true;
+	/* pin module permanently once hooks/nsops/slabs are live so rmmod cannot UAF */
+	if (!try_module_get(THIS_MODULE))
+		samspaces_lkm_warn("failed to pin module reference\n");
 	samspaces_lkm_info("ready\n");
 	return 0;
 
@@ -219,7 +222,10 @@ err_slot:
 	samspaces_lkm_features_exit();
 	samspaces_lkm_proc_exit();
 	samspaces_lkm_slot_exit();
+	samspaces_lkm_pidns_stop_reaper();
+	samspaces_lkm_task_ipc_deferred_run();
 err_ipcns:
+	samspaces_lkm_pidns_stop_reaper();
 	samspaces_lkm_ipcns_exit();
 
 	samspaces_lkm_mqueue_fs_teardown();
@@ -246,6 +252,7 @@ static void __exit samspaces_lkm_exit(void)
 	samspaces_lkm_proc_exit();
 	samspaces_lkm_slot_exit();
 
+	samspaces_lkm_pidns_stop_reaper();
 	samspaces_lkm_task_ipc_deferred_run();
 	samspaces_lkm_ipcns_exit();
 

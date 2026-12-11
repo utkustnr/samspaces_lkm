@@ -371,6 +371,8 @@ static void complexmode_tryleave(struct sem_array *sma)
 		 */
 		return;
 	}
+	if (!sma->use_global_lock)
+		return;
 	if (sma->use_global_lock == 1) {
 
 		/* See SEM_BARRIER_1 for purpose/pairing */
@@ -1864,7 +1866,10 @@ static inline int get_undo_list(struct sem_undo_list **undo_listp)
 		refcount_set(&undo_list->refcnt, 1);
 		INIT_LIST_HEAD(&undo_list->list_proc);
 
-		samspaces_lkm_task_undo_list_set(current, undo_list);
+		if (samspaces_lkm_task_undo_list_set(current, undo_list)) {
+			kfree(undo_list);
+			return -ENOMEM;
+		}
 	}
 	*undo_listp = undo_list;
 	return 0;

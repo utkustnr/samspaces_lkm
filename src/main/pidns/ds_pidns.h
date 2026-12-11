@@ -35,6 +35,7 @@ extern const struct proc_ns_operations samspaces_lkm_pidns_for_children_ops;
 
 int samspaces_lkm_pidns_init(void);
 
+void samspaces_lkm_pidns_stop_reaper(void);
 void samspaces_lkm_pidns_exit(void);
 void samspaces_lkm_pidns_exit_cleanup(struct task_struct *task);
 
