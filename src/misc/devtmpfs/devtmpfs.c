@@ -140,6 +140,9 @@ static struct samspaces_devtmpfs_req *samspaces_devtmpfs_requests;
 
 /* mount setup against teardown, so a release cannot kill the superblock mid mount */
 static DEFINE_MUTEX(samspaces_devtmpfs_lock);
+static atomic_t samspaces_devtmpfs_active = ATOMIC_INIT(0);
+static DECLARE_WAIT_QUEUE_HEAD(samspaces_devtmpfs_active_wq);
+static bool samspaces_devtmpfs_init_done;
 
 static SAMSPACES_DEVTMPFS_ENTRY struct dentry *
 samspaces_devtmpfs_public_mount(struct file_system_type *fs_type,
@@ -161,7 +164,8 @@ samspaces_devtmpfs_public_mount(struct file_system_type *fs_type,
 	s = samspaces_devtmpfs_mnt->mnt_sb;
 	atomic_inc(&s->s_active);
 	down_write(&s->s_umount);
-	err = samspaces_devtmpfs_ks.reconfigure_single(s, flags, data);
+	/* keep the shared superblock writable for kthread device hotplug */
+	err = samspaces_devtmpfs_ks.reconfigure_single(s, flags & ~SB_RDONLY, data);
 	if (err < 0) {
 		samspaces_devtmpfs_ks.deactivate_locked_super(s);
 		mutex_unlock(&samspaces_devtmpfs_lock);
@@ -405,9 +409,19 @@ static void samspaces_devtmpfs_prune(struct dentry *dir)
 			break;
 
 		up = samspaces_devtmpfs_ks.dget_parent(dir);
+		if (up == dir) {
+			dput(up);
+			break;
+		}
 		inode_lock_nested(d_inode(up), I_MUTEX_PARENT);
-		err = samspaces_devtmpfs_ks.vfs_rmdir(samspaces_devtmpfs_ks.nop_mnt_idmap,
-						      d_inode(up), dir);
+		if (dir->d_parent == up && !d_unhashed(dir) &&
+		    d_really_is_positive(dir) && !IS_DEADDIR(d_inode(dir)) &&
+		    d_inode(dir)->i_private == &samspaces_devtmpfs_thread)
+			err = samspaces_devtmpfs_ks.vfs_rmdir(
+				samspaces_devtmpfs_ks.nop_mnt_idmap,
+				d_inode(up), dir);
+		else
+			err = -ENOENT;
 		inode_unlock(d_inode(up));
 
 		dput(dir);
@@ -539,7 +553,7 @@ static int samspaces_devtmpfs_thread_fn(void *p)
 			}
 			spin_lock(&samspaces_devtmpfs_req_lock);
 		}
-		__set_current_state(TASK_INTERRUPTIBLE);
+		set_current_state(TASK_INTERRUPTIBLE);
 		/* kthread_stop() between the loop test and here would be a lost wakeup */
 		if (kthread_should_stop()) {
 			__set_current_state(TASK_RUNNING);
@@ -598,12 +612,15 @@ SAMSPACES_DEVTMPFS_ENTRY __nocfi noinline int samspaces_devtmpfs_device_add(stru
 	int (*orig)(struct device *);
 	int ret;
 
+	atomic_inc(&samspaces_devtmpfs_active);
 	orig = ds_hook_call_orig(&samspaces_devtmpfs_add_hook,
 				 samspaces_devtmpfs_add_orig);
 	ret = orig ? orig(dev) : -ENODEV;
 	ds_hook_leave(&samspaces_devtmpfs_add_hook);
 	if (!ret && dev && MAJOR(dev->devt))
 		samspaces_devtmpfs_create_node(dev);
+	if (atomic_dec_and_test(&samspaces_devtmpfs_active))
+		wake_up(&samspaces_devtmpfs_active_wq);
 
 	return ret;
 }
@@ -612,6 +629,7 @@ SAMSPACES_DEVTMPFS_ENTRY __nocfi noinline void samspaces_devtmpfs_device_del(str
 {
 	void (*orig)(struct device *);
 
+	atomic_inc(&samspaces_devtmpfs_active);
 	/* remove before device_del tears down the device fields device_get_devnode reads */
 	if (dev && MAJOR(dev->devt))
 		samspaces_devtmpfs_delete_node(dev);
@@ -621,6 +639,8 @@ SAMSPACES_DEVTMPFS_ENTRY __nocfi noinline void samspaces_devtmpfs_device_del(str
 	if (orig)
 		orig(dev);
 	ds_hook_leave(&samspaces_devtmpfs_del_hook);
+	if (atomic_dec_and_test(&samspaces_devtmpfs_active))
+		wake_up(&samspaces_devtmpfs_active_wq);
 }
 
 static void samspaces_devtmpfs_stop_thread(void)
@@ -648,6 +668,8 @@ static void samspaces_devtmpfs_unhook(void)
 		ds_hook_remove(&samspaces_devtmpfs_add_hook);
 		samspaces_devtmpfs_add_orig = NULL;
 	}
+	wait_event(samspaces_devtmpfs_active_wq,
+		   atomic_read(&samspaces_devtmpfs_active) == 0);
 }
 
 static int samspaces_devtmpfs_resolve(void)
@@ -772,6 +794,9 @@ int samspaces_devtmpfs_fs_init(void)
 		goto out_unhook_add;
 	}
 	WRITE_ONCE(samspaces_devtmpfs_registered, true);
+	mutex_lock(&samspaces_devtmpfs_lock);
+	samspaces_devtmpfs_init_done = true;
+	mutex_unlock(&samspaces_devtmpfs_lock);
 
 	scnprintf(detail, sizeof(detail), "%ld nodes, fs registered",
 		  atomic_long_read(&samspaces_devtmpfs_nodes));
@@ -808,10 +833,22 @@ int samspaces_devtmpfs_release(void)
 {
 	mutex_lock(&samspaces_devtmpfs_lock);
 
+	if (!samspaces_devtmpfs_init_done) {
+		mutex_unlock(&samspaces_devtmpfs_lock);
+		return -EBUSY;
+	}
+
 	if (!samspaces_devtmpfs_mnt && !samspaces_devtmpfs_registered) {
 		mutex_unlock(&samspaces_devtmpfs_lock);
 		samspaces_devtmpfs_report("devtmpfs", "released", "already released");
 		return 0;
+	}
+
+	if (samspaces_devtmpfs_mnt &&
+	    atomic_read(&samspaces_devtmpfs_mnt->mnt_sb->s_active) > 1) {
+		mutex_unlock(&samspaces_devtmpfs_lock);
+		samspaces_devtmpfs_warn("devtmpfs: busy (still mounted), refusing release\n");
+		return -EBUSY;
 	}
 
 	samspaces_devtmpfs_unhook();
