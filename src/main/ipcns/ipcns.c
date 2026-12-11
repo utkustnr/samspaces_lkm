@@ -31,6 +31,7 @@
 #include "ipc_sysctl.h"
 #include "ipc_mqueue_compat.h"
 #include "ds_nsops.h"
+#include "ds_ipc_compat.h"
 #include "ipc_util.h"
 
 /*
@@ -57,6 +58,7 @@ struct samspaces_lkm_ipcns_entry {
 	struct work_struct retire_work;
 	// holds one ref to retire module state before kernel free
 	bool kernel_owned;
+	bool retiring;
 };
 
 static LIST_HEAD(samspaces_lkm_ipcns_list);
@@ -90,11 +92,14 @@ static __nocfi noinline void samspaces_lkm_put_ipcns_call(struct ipc_namespace *
 {
 	if (!ns)
 		return;
-	if (samspaces_lkm_put_ipcns_hook.live && samspaces_lkm_put_ipcns_orig) {
-		ds_hook_enter(&samspaces_lkm_put_ipcns_hook);
+	if (READ_ONCE(samspaces_lkm_put_ipcns_hook.live) &&
+	    READ_ONCE(samspaces_lkm_put_ipcns_orig)) {
+		bool entered = ds_hook_enter(&samspaces_lkm_put_ipcns_hook);
+
 		ds_hook_call_orig(&samspaces_lkm_put_ipcns_hook,
 				  samspaces_lkm_put_ipcns_orig)(ns);
-		ds_hook_leave(&samspaces_lkm_put_ipcns_hook);
+		if (entered)
+			ds_hook_leave(&samspaces_lkm_put_ipcns_hook);
 		return;
 	}
 	if (samspaces_lkm_ks.put_ipc_ns)
@@ -166,7 +171,8 @@ static void samspaces_lkm_ipcns_destroy_ids(struct ipc_namespace *ns)
 		samspaces_lkm_ipcns_set_mq_mnt(ns, NULL);
 	}
 
-	if (samspaces_lkm_caps.sysvipc.owner == SAMSPACES_LKM_MODULE) {
+	if (!samspaces_lkm_ipcns_kernel_owned ||
+	    samspaces_lkm_caps.sysvipc.owner == SAMSPACES_LKM_MODULE) {
 		for (i = 0; i < SAMSPACES_LKM_IPC_IDS_COUNT; i++)
 			idr_destroy(&samspaces_lkm_ipcns_ids(ns, i)->ipcs_idr);
 	}
@@ -191,6 +197,44 @@ static void samspaces_lkm_ipcns_retire_work(struct work_struct *work)
 	samspaces_lkm_ipcns_retire_kernel(e->ns);
 	samspaces_lkm_put_ipcns_call(e->ns);
 	kfree(e);
+}
+
+static void samspaces_lkm_ipcns_free_work(struct work_struct *work)
+{
+	struct samspaces_lkm_ipcns_entry *e =
+		container_of(work, struct samspaces_lkm_ipcns_entry, retire_work);
+	struct ipc_namespace *ns = e->ns;
+
+	kfree(e);
+	synchronize_rcu();
+	ds_free_ipc_ns(ns);
+}
+
+static void samspaces_lkm_ipcns_check_retire(struct ipc_namespace *ns)
+{
+	struct samspaces_lkm_ipcns_entry *iter, *e = NULL;
+	unsigned long flags;
+
+	if (!ns || ns == samspaces_lkm_ipcns_host || !samspaces_lkm_ipcns_wq)
+		return;
+
+	spin_lock_irqsave(&samspaces_lkm_ipcns_lock, flags);
+	list_for_each_entry(iter, &samspaces_lkm_ipcns_list, node) {
+		if (iter == &samspaces_lkm_ipcns_init_entry)
+			continue;
+		if (iter->kernel_owned && iter->ns == ns && !iter->retiring) {
+			if (refcount_read(samspaces_lkm_ipcns_refcount(ns)) == 1) {
+				iter->retiring = true;
+				list_del_init(&iter->node);
+				e = iter;
+			}
+			break;
+		}
+	}
+	spin_unlock_irqrestore(&samspaces_lkm_ipcns_lock, flags);
+
+	if (e)
+		queue_work(samspaces_lkm_ipcns_wq, &e->retire_work);
 }
 
 static int samspaces_lkm_ipcns_adopt_kernel(struct ipc_namespace *ns)
@@ -289,30 +333,11 @@ samspaces_lkm_copy_ipcs_wrap(unsigned long flags, struct user_namespace *user_ns
 SAMSPACES_LKM_ENTRY __nocfi noinline void
 samspaces_lkm_put_ipcns_wrap(struct ipc_namespace *ns)
 {
-	struct samspaces_lkm_ipcns_entry *iter, *e = NULL;
-	unsigned long flags;
-
 	ds_hook_call_orig(&samspaces_lkm_put_ipcns_hook,
 			  samspaces_lkm_put_ipcns_orig)(ns);
 	ds_hook_leave(&samspaces_lkm_put_ipcns_hook);
 
-	if (!ns)
-		return;
-
-	spin_lock_irqsave(&samspaces_lkm_ipcns_lock, flags);
-	list_for_each_entry(iter, &samspaces_lkm_ipcns_list, node) {
-		if (iter->kernel_owned && iter->ns == ns) {
-			if (refcount_read(samspaces_lkm_ipcns_refcount(ns)) == 1) {
-				list_del_init(&iter->node);
-				e = iter;
-			}
-			break;
-		}
-	}
-	spin_unlock_irqrestore(&samspaces_lkm_ipcns_lock, flags);
-
-	if (e)
-		queue_work(samspaces_lkm_ipcns_wq, &e->retire_work);
+	samspaces_lkm_ipcns_check_retire(ns);
 }
 
 __nocfi noinline struct ipc_namespace *samspaces_lkm_ipcns_create(void)
@@ -373,6 +398,7 @@ __nocfi noinline struct ipc_namespace *samspaces_lkm_ipcns_create(void)
 	}
 	e->ns = ns;
 	INIT_LIST_HEAD(&e->node);
+	INIT_WORK(&e->retire_work, samspaces_lkm_ipcns_free_work);
 
 	spin_lock_irq(&samspaces_lkm_ipcns_lock);
 	list_add_tail(&e->node, &samspaces_lkm_ipcns_list);
@@ -407,7 +433,8 @@ static __nocfi noinline void ds_free_ipc_ns(struct ipc_namespace *ns)
 	 * device that carries the kernel's sysv keeps its own objects, and taking
 	 * them apart here would free them through a body it never ran
 	 */
-	if (samspaces_lkm_caps.sysvipc.owner == SAMSPACES_LKM_MODULE) {
+	if (!samspaces_lkm_ipcns_kernel_owned ||
+	    samspaces_lkm_caps.sysvipc.owner == SAMSPACES_LKM_MODULE) {
 		ds_sem_exit_ns(ns);
 		ds_msg_exit_ns(ns);
 		ds_shm_exit_ns(ns);
@@ -472,7 +499,25 @@ struct ipc_namespace *samspaces_lkm_ipcns_get(struct ipc_namespace *ns)
 
 struct ipc_namespace *samspaces_lkm_ipcns_get_not_zero(struct ipc_namespace *ns)
 {
-	if (ns && !refcount_inc_not_zero(samspaces_lkm_ipcns_refcount(ns)))
+	if (!ns)
+		return NULL;
+	if (samspaces_lkm_ipcns_kernel_owned && ns != samspaces_lkm_ipcns_host) {
+		struct samspaces_lkm_ipcns_entry *iter;
+		unsigned long flags;
+		bool alive = false;
+
+		spin_lock_irqsave(&samspaces_lkm_ipcns_lock, flags);
+		list_for_each_entry(iter, &samspaces_lkm_ipcns_list, node) {
+			if (iter->ns == ns && !iter->retiring) {
+				alive = refcount_inc_not_zero(
+					samspaces_lkm_ipcns_refcount(ns));
+				break;
+			}
+		}
+		spin_unlock_irqrestore(&samspaces_lkm_ipcns_lock, flags);
+		return alive ? ns : NULL;
+	}
+	if (!refcount_inc_not_zero(samspaces_lkm_ipcns_refcount(ns)))
 		return NULL;
 	return ns;
 }
@@ -488,6 +533,7 @@ __nocfi noinline void samspaces_lkm_ipcns_put(struct ipc_namespace *ns)
 	/* the kernel frees its own object, its put is the one that runs */
 	if (samspaces_lkm_ipcns_kernel_owned) {
 		samspaces_lkm_put_ipcns_call(ns);
+		samspaces_lkm_ipcns_check_retire(ns);
 		return;
 	}
 
@@ -516,6 +562,11 @@ __nocfi noinline void samspaces_lkm_ipcns_put(struct ipc_namespace *ns)
 		}
 	}
 	spin_unlock_irqrestore(&samspaces_lkm_ipcns_lock, flags);
+
+	if (e && e != &samspaces_lkm_ipcns_init_entry && samspaces_lkm_ipcns_wq) {
+		queue_work(samspaces_lkm_ipcns_wq, &e->retire_work);
+		return;
+	}
 
 	if (e && e != &samspaces_lkm_ipcns_init_entry)
 		kfree(e);
@@ -582,6 +633,7 @@ static int samspaces_lkm_ipcns_install(struct nsset *nsset, struct ns_common *ne
 	    !ns_capable(nsset->cred->user_ns, CAP_SYS_ADMIN))
 		return -EPERM;
 
+	samspaces_lkm_exit_sem(current);
 	old_ipc = samspaces_lkm_nsproxy_ipc_ns(nsproxy);
 	samspaces_lkm_ipcns_get(ns);
 	samspaces_lkm_nsproxy_set_ipc_ns(nsproxy, ns);
@@ -688,15 +740,25 @@ int samspaces_lkm_ipcns_init(void)
 		samspaces_lkm_err("msgutil init failed: %d\n", ret);
 		return ret;
 	}
-	ret = samspaces_lkm_ipc_util_init();
-	if (ret) {
-		samspaces_lkm_err("ipc util init failed: %d\n", ret);
-		return ret;
+	if (samspaces_lkm_caps.ipc_ns.owner != SAMSPACES_LKM_KERNEL ||
+	    samspaces_lkm_caps.sysvipc.owner == SAMSPACES_LKM_MODULE) {
+		ret = samspaces_lkm_ipc_util_init();
+		if (ret) {
+			samspaces_lkm_err("ipc util init failed: %d\n", ret);
+			return ret;
+		}
 	}
 
 	samspaces_lkm_ipcns_neutral_ops = samspaces_lkm_ns_ops_alias("ipc", CLONE_NEWIPC);
 	if (!samspaces_lkm_ipcns_neutral_ops) {
 		samspaces_lkm_err("cannot build neutral ipc ns ops\n");
+		samspaces_lkm_ipc_proc_exit();
+		return -ENOMEM;
+	}
+
+	samspaces_lkm_ipcns_wq = alloc_workqueue("samspaces_lkm_ipcns", WQ_UNBOUND, 0);
+	if (!samspaces_lkm_ipcns_wq) {
+		samspaces_lkm_ipc_proc_exit();
 		return -ENOMEM;
 	}
 
@@ -752,7 +814,7 @@ int samspaces_lkm_ipcns_init(void)
 	 * msg_init_ns/sem_init_ns/shm_init_ns over this namespace at boot, and
 	 * initialising an ids array twice trips __list_add_valid
 	 */
-	if (samspaces_lkm_caps.sysvipc.owner != SAMSPACES_LKM_KERNEL) {
+	if (samspaces_lkm_caps.sysvipc.owner == SAMSPACES_LKM_MODULE) {
 		msg_init_ns(samspaces_lkm_ipcns_host);
 		sem_init_ns(samspaces_lkm_ipcns_host);
 		shm_init_ns(samspaces_lkm_ipcns_host);
@@ -801,12 +863,6 @@ int samspaces_lkm_ipcns_init(void)
 				      samspaces_lkm_ks.put_ipc_ns);
 			samspaces_lkm_ipcns_exit();
 			return -ENODATA;
-		}
-		samspaces_lkm_ipcns_wq =
-			alloc_workqueue("samspaces_lkm_ipcns", WQ_UNBOUND, 0);
-		if (!samspaces_lkm_ipcns_wq) {
-			samspaces_lkm_ipcns_exit();
-			return -ENOMEM;
 		}
 		err = ds_hook_install(&samspaces_lkm_put_ipcns_hook, "put_ipc_ns",
 				      "samspaces_lkm_put_ipcns_wrap",
@@ -906,6 +962,8 @@ __nocfi noinline void samspaces_lkm_ipcns_exit(void)
 		ds_free_ipc_ns(e->ns);
 		kfree(e);
 	}
+
+	rcu_barrier();
 
 	if (leaked)
 		samspaces_lkm_warn("%d ipcns leaked on unload\n", leaked);

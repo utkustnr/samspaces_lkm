@@ -722,6 +722,7 @@ static unsigned long shm_get_unmapped_area(struct file *file,
 }
 
 static const struct file_operations shm_file_operations = {
+	.owner		= THIS_MODULE,
 	.mmap		= shm_mmap,
 	.fsync		= shm_fsync,
 	.release	= shm_release,
@@ -735,6 +736,7 @@ static const struct file_operations shm_file_operations = {
  * except for fop_flags
  */
 static const struct file_operations shm_file_operations_huge = {
+	.owner		= THIS_MODULE,
 	.mmap		= shm_mmap,
 	.fsync		= shm_fsync,
 	.release	= shm_release,
@@ -1852,9 +1854,11 @@ long ksys_shmdt(char __user *shmaddr)
 			 * page from another segment but with equal offsets
 			 * in the range we are unmapping.
 			 */
+			unsigned long vend = vma->vm_end;
+
 			file = vma->vm_file;
 			size = i_size_read(file_inode(vma->vm_file));
-			samspaces_lkm_munmap_locked(mm, vma->vm_start, vma->vm_end,
+			samspaces_lkm_munmap_locked(mm, vma->vm_start, vend,
 						NULL);
 			/*
 			 * We discovered the size of the shm segment, so
@@ -1863,7 +1867,7 @@ long ksys_shmdt(char __user *shmaddr)
 			 * searching for matching vma's.
 			 */
 			retval = 0;
-			vma = find_vma(mm, vma->vm_end);
+			vma = find_vma(mm, vend);
 			break;
 		}
 	}

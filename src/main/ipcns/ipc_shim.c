@@ -93,9 +93,12 @@ __nocfi noinline unsigned long samspaces_lkm_do_mmap(struct file *file, unsigned
 			 struct list_head *uf)
 {
 	/* vm_flags landed in the middle of the argument list in 6.6 */
-	if (samspaces_lkm_caps.mmap_takes_vm_flags)
+	if (samspaces_lkm_caps.mmap_takes_vm_flags) {
+		if (!samspaces_lkm_ks.do_mmap)
+			return -ENOSYS;
 		return samspaces_lkm_ks.do_mmap(file, addr, len, prot, flags,
 					    vm_flags, pgoff, populate, uf);
+	}
 	if (!samspaces_lkm_ks.do_mmap_legacy)
 		return -ENOSYS;
 	return samspaces_lkm_ks.do_mmap_legacy(file, addr, len, prot, flags, pgoff,

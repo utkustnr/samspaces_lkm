@@ -155,6 +155,7 @@ struct sem_undo {
 	struct list_head	list_id;	/* per semaphore array list:
 						 * all undos for one array */
 	int			semid;		/* semaphore set identifier */
+	int			nsems;		/* allocated semadj[] count */
 	short			semadj[];	/* array of adjustments */
 						/* one per semaphore */
 };
@@ -1971,6 +1972,7 @@ static struct sem_undo *find_alloc_undo(struct ipc_namespace *ns, int semid)
 	/* step 5: initialize & link new undo structure */
 	new->ulp = ulp;
 	new->semid = semid;
+	new->nsems = nsems;
 	assert_spin_locked(&ulp->lock);
 	list_add_rcu(&new->list_proc, &ulp->list_proc);
 	ipc_assert_locked_object(&sma->sem_perm);
@@ -2351,6 +2353,8 @@ void samspaces_lkm_exit_sem_impl(struct task_struct *tsk, struct ipc_namespace *
 	if (!refcount_dec_and_test(&ulp->refcnt))
 		return;
 
+	unsigned int miss = 0;
+
 	for (;;) {
 		struct sem_array *sma;
 		struct sem_undo *un;
@@ -2388,8 +2392,14 @@ void samspaces_lkm_exit_sem_impl(struct task_struct *tsk, struct ipc_namespace *
 		/* exit_sem raced with IPC_RMID, nothing to do */
 		if (IS_ERR(sma)) {
 			rcu_read_unlock();
+			if (++miss > 10000) {
+				samspaces_lkm_warn("exit_sem: semid %d missing in ns %p, aborting undo walk\n",
+						   semid, ns);
+				return;
+			}
 			continue;
 		}
+		miss = 0;
 
 		sem_lock(sma, NULL, -1);
 		/* exit_sem raced with IPC_RMID, nothing to do */
@@ -2417,7 +2427,7 @@ void samspaces_lkm_exit_sem_impl(struct task_struct *tsk, struct ipc_namespace *
 		spin_unlock(&ulp->lock);
 
 		/* perform adjustments registered in un */
-		for (i = 0; i < sma->sem_nsems; i++) {
+		for (i = 0; i < sma->sem_nsems && i < un->nsems; i++) {
 			struct sem *semaphore = &sma->sems[i];
 			if (un->semadj[i]) {
 				semaphore->semval += un->semadj[i];
@@ -2438,7 +2448,7 @@ void samspaces_lkm_exit_sem_impl(struct task_struct *tsk, struct ipc_namespace *
 					semaphore->semval = 0;
 				if (semaphore->semval > SEMVMX)
 					semaphore->semval = SEMVMX;
-				ipc_update_pid(&semaphore->sempid, task_tgid(current));
+				ipc_update_pid(&semaphore->sempid, task_tgid(tsk));
 			}
 		}
 		/* maybe some queued-up processes were waiting for this */

@@ -995,13 +995,15 @@ void ds_free_ipcs(struct ipc_namespace *ns, struct ipc_ids *ids,
 	in_use = ids->in_use;
 
 	for (total = 0, next_id = 0; total < in_use; next_id++) {
-		perm = idr_find(&ids->ipcs_idr, next_id);
+		perm = idr_get_next(&ids->ipcs_idr, &next_id);
 		if (perm == NULL)
-			continue;
+			break;
 		rcu_read_lock();
 		ipc_lock_object(perm);
 		free(ns, perm);
 		total++;
+		if (next_id == INT_MAX)
+			break;
 	}
 	up_write(&ids->rwsem);
 }
