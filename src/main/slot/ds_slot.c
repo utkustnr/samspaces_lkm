@@ -7,6 +7,7 @@
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/sched/signal.h>
+#include <linux/sched/task.h>
 #include <linux/sched/task_stack.h>
 #ifdef CONFIG_COMPAT
 #include <linux/compat.h>
@@ -42,6 +43,7 @@ __nocfi noinline void samspaces_lkm_clone_ctx_leave(struct samspaces_lkm_clone_c
 SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_free_nsproxy_wrap(struct nsproxy *ns);
 SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_exit_ns_wrap(struct task_struct *p);
 SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_do_exit_wrap(long code);
+SAMSPACES_LKM_ENTRY __nocfi noinline pid_t samspaces_lkm_kernel_clone_wrap(struct kernel_clone_args *kargs);
 SAMSPACES_LKM_ENTRY __nocfi noinline struct nsproxy *samspaces_lkm_cnn_wrap(unsigned long flags, struct task_struct *tsk, struct user_namespace *user_ns, struct fs_struct *fs);
 SAMSPACES_LKM_ENTRY __nocfi noinline int samspaces_lkm_cn_wrap(unsigned long flags, struct task_struct *tsk);
 
@@ -287,7 +289,7 @@ static bool samspaces_lkm_ipc32_patched[ARRAY_SIZE(samspaces_lkm_ipc_slots)];
 static bool samspaces_lkm_skip_sysvipc;
 static bool samspaces_lkm_no_fake_ns;
 
-/* both tables patched at runtime, 18 syscalls plus unshare/reboot/clone/clone3 */
+/* both tables patched at runtime, 18 syscalls plus unshare/reboot */
 #define SAMSPACES_LKM_SLOT_SAVE_MAX 64
 
 struct samspaces_lkm_slot_save {
@@ -626,12 +628,10 @@ MODULE_PARM_DESC(no_fake_ns, "diagnostic: fake-success unshare() without attachi
 
 static samspaces_lkm_syscall_fn samspaces_lkm_orig_unshare;
 static samspaces_lkm_syscall_fn samspaces_lkm_orig_reboot;
-static samspaces_lkm_syscall_fn samspaces_lkm_orig_clone;
-static samspaces_lkm_syscall_fn samspaces_lkm_orig_clone3;
+static pid_t (*samspaces_lkm_orig_kclone)(struct kernel_clone_args *kargs);
 static struct ds_hook samspaces_lkm_unshare_hook;
 static struct ds_hook samspaces_lkm_reboot_hook;
-static struct ds_hook samspaces_lkm_clone_hook;
-static struct ds_hook samspaces_lkm_clone3_hook;
+static struct ds_hook samspaces_lkm_kclone_hook;
 
 static unsigned long __nocfi samspaces_lkm_sc_resolve(const char *name)
 {
@@ -1393,6 +1393,8 @@ static int samspaces_lkm_clone_ns_check(unsigned long flags)
 {
 	if ((flags & CLONE_THREAD) && (flags & (CLONE_NEWUSER | CLONE_NEWPID)))
 		return -EINVAL;
+	if ((flags & CLONE_SIGHAND) && (flags & CLONE_NEWPID))
+		return -EINVAL;
 	if ((flags & CLONE_PARENT) && (flags & CLONE_NEWPID))
 		return -EINVAL;
 	if ((flags & (CLONE_NEWIPC | CLONE_SYSVSEM)) ==
@@ -1416,58 +1418,42 @@ static __nocfi noinline bool samspaces_lkm_clone_ns_ready(unsigned long flags)
 	       samspaces_lkm_ks.switch_task_namespaces && samspaces_lkm_gate_allow();
 }
 
-static __nocfi noinline long samspaces_lkm_clone_body(const struct pt_regs *regs)
+static __nocfi noinline pid_t samspaces_lkm_kclone_call(struct kernel_clone_args *kargs)
 {
-	struct samspaces_lkm_clone_ctx ctx;
-	struct pt_regs tmp;
-	unsigned long flags = regs->regs[0];
-	int ret;
+	pid_t ret = ds_hook_call_orig(&samspaces_lkm_kclone_hook,
+				      samspaces_lkm_orig_kclone)(kargs);
 
-	if (!samspaces_lkm_clone_ns_ready(flags))
-		return samspaces_lkm_orig_clone(regs);
-	ret = samspaces_lkm_clone_ns_check(flags);
-	if (ret)
-		return ret;
-
-	ret = samspaces_lkm_clone_ctx_enter(flags, &ctx);
-	if (ret)
-		return ret;
-
-	tmp = *regs;
-	tmp.regs[0] = flags & ~samspaces_lkm_clone_ns_mask();
-	ret = samspaces_lkm_orig_clone(&tmp);
-
-	samspaces_lkm_clone_ctx_leave(&ctx);
-	return ret;
-}
-
-static SAMSPACES_LKM_ENTRY __nocfi noinline long
-samspaces_lkm_sys_clone(const struct pt_regs *regs)
-{
-	long ret = samspaces_lkm_clone_body(regs);
-
+	ds_hook_leave(&samspaces_lkm_kclone_hook);
 	asm volatile("" : "+r"(ret) : : "memory");
 	return ret;
 }
 
-static __nocfi noinline long samspaces_lkm_clone3_body(const struct pt_regs *regs)
+SAMSPACES_LKM_ENTRY __nocfi noinline pid_t
+samspaces_lkm_kernel_clone_wrap(struct kernel_clone_args *kargs)
 {
-	u64 __user *uflags = (u64 __user *)regs->regs[0];
-	size_t usize = (size_t)regs->regs[1];
 	struct samspaces_lkm_clone_ctx ctx;
-	u64 flags64, masked;
+	u64 saved_flags;
 	unsigned long flags;
-	int ret;
+	pid_t ret;
 
-	if (!uflags || usize < sizeof(u64))
-		return samspaces_lkm_orig_clone3(regs);
+	if (!kargs || !samspaces_lkm_task_mm(current) ||
+	    (samspaces_lkm_task_flags(current) & PF_KTHREAD))
+		return samspaces_lkm_kclone_call(kargs);
 
-	if (get_user(flags64, uflags))
-		return samspaces_lkm_orig_clone3(regs);
-
-	flags = (unsigned long)flags64;
+	saved_flags = kargs->flags;
+	flags = (unsigned long)saved_flags;
 	if (!samspaces_lkm_clone_ns_ready(flags))
-		return samspaces_lkm_orig_clone3(regs);
+		return samspaces_lkm_kclone_call(kargs);
+
+	/*
+	 * When CLONE_NEWUSER is combined with CLONE_NEWPID/CLONE_NEWIPC, let
+	 * copy_process() run copy_creds() first so copy_namespaces() /
+	 * create_new_namespaces() attaches the child's new user_ns.
+	 */
+	if ((flags & CLONE_NEWUSER) &&
+	    (samspaces_lkm_cn_hooked || samspaces_lkm_cnn_hooked))
+		return samspaces_lkm_kclone_call(kargs);
+
 	ret = samspaces_lkm_clone_ns_check(flags);
 	if (ret)
 		return ret;
@@ -1476,25 +1462,11 @@ static __nocfi noinline long samspaces_lkm_clone3_body(const struct pt_regs *reg
 	if (ret)
 		return ret;
 
-	masked = flags64 & ~(u64)samspaces_lkm_clone_ns_mask();
-	if (put_user(masked, uflags)) {
-		samspaces_lkm_clone_ctx_leave(&ctx);
-		return -EFAULT;
-	}
-
-	ret = samspaces_lkm_orig_clone3(regs);
-	(void)put_user(flags64, uflags);
+	kargs->flags = saved_flags & ~(u64)samspaces_lkm_clone_ns_mask();
+	ret = samspaces_lkm_kclone_call(kargs);
+	kargs->flags = saved_flags;
 
 	samspaces_lkm_clone_ctx_leave(&ctx);
-	return ret;
-}
-
-static SAMSPACES_LKM_ENTRY __nocfi noinline long
-samspaces_lkm_sys_clone3(const struct pt_regs *regs)
-{
-	long ret = samspaces_lkm_clone3_body(regs);
-
-	asm volatile("" : "+r"(ret) : : "memory");
 	return ret;
 }
 
@@ -1535,18 +1507,20 @@ static int samspaces_lkm_reboot_kp_pre(struct kprobe *p, struct pt_regs *regs)
 	return 1;
 }
 
-static int samspaces_lkm_clone_kp_pre(struct kprobe *p, struct pt_regs *regs)
+static int samspaces_lkm_kclone_kp_pre(struct kprobe *p, struct pt_regs *regs)
 {
-	const struct pt_regs *sregs = (const struct pt_regs *)regs->regs[0];
+	const struct kernel_clone_args *kargs =
+		(const struct kernel_clone_args *)regs->regs[0];
 
 	(void)p;
 	if (within_module(hk_pac_strip(regs->regs[30]), THIS_MODULE))
 		return 0;
-	if (!samspaces_lkm_task_mm(current) || sregs != task_pt_regs(current))
+	if (!kargs || !samspaces_lkm_task_mm(current) ||
+	    (samspaces_lkm_task_flags(current) & PF_KTHREAD))
 		return 0;
-	if (!(sregs->regs[0] & samspaces_lkm_clone_ns_mask()))
+	if (!(kargs->flags & samspaces_lkm_clone_ns_mask()))
 		return 0;
-	hk_regs_redirect(regs, (unsigned long)samspaces_lkm_sys_clone);
+	hk_regs_redirect(regs, (unsigned long)samspaces_lkm_kernel_clone_wrap);
 	return 1;
 }
 
@@ -1590,31 +1564,40 @@ static void samspaces_lkm_slot_entry_remove(struct ds_hook *h, int nr)
 
 static int samspaces_lkm_clone_slot_install(void)
 {
+	unsigned long target;
 	int ret;
 
-	ret = samspaces_lkm_slot_entry_install(&samspaces_lkm_clone_hook, __NR_clone,
-					   "__arm64_sys_clone",
-					   (void *)samspaces_lkm_sys_clone,
-					   samspaces_lkm_clone_kp_pre,
-					   (void **)&samspaces_lkm_orig_clone);
+	if (!ds_hook_kprobe_only()) {
+		ret = ds_hook_install_text(&samspaces_lkm_kclone_hook,
+					   "kernel_clone",
+					   "samspaces_lkm_kernel_clone_wrap",
+					   (void **)&samspaces_lkm_orig_kclone);
+		if (!ret)
+			goto out;
+	}
+
+	target = samspaces_lkm_sym("kernel_clone");
+	target = samspaces_lkm_unwrap_stub(target);
+	if (!target) {
+		samspaces_lkm_warn("cannot resolve kernel_clone\n");
+		return -ENODATA;
+	}
+
+	ret = ds_hook_install_kprobe_at(&samspaces_lkm_kclone_hook,
+					"kernel_clone", target,
+					(void *)samspaces_lkm_kernel_clone_wrap,
+					samspaces_lkm_kclone_kp_pre,
+					DS_HOOK_GUARD_CALLER,
+					(void **)&samspaces_lkm_orig_kclone);
 	if (ret) {
-		samspaces_lkm_warn("cannot patch clone slot: %d\n", ret);
+		samspaces_lkm_warn("cannot hook kernel_clone: %d\n", ret);
 		return ret;
 	}
 
-	ret = samspaces_lkm_slot_entry_install(&samspaces_lkm_clone3_hook, __NR_clone3,
-					   "__arm64_sys_clone3",
-					   (void *)samspaces_lkm_sys_clone3, NULL,
-					   (void **)&samspaces_lkm_orig_clone3);
-	if (ret) {
-		samspaces_lkm_warn("cannot patch clone3 slot: %d\n", ret);
-		samspaces_lkm_slot_entry_remove(&samspaces_lkm_clone_hook, __NR_clone);
-		samspaces_lkm_orig_clone = NULL;
-		return ret;
-	}
-
-	samspaces_lkm_info("clone slots patched: clone=%d clone3=%d\n", __NR_clone,
-		__NR_clone3);
+out:
+	samspaces_lkm_info("clone hook: kernel_clone 0x%016lx wrapped (orig=0x%016lx)\n",
+			   samspaces_lkm_kclone_hook.addr,
+			   samspaces_lkm_kclone_hook.orig);
 	return 0;
 }
 
@@ -1756,13 +1739,9 @@ void samspaces_lkm_slot_exit(void)
 		}
 	}
 
-	if (samspaces_lkm_orig_clone3 || samspaces_lkm_clone3_hook.live) {
-		samspaces_lkm_slot_entry_remove(&samspaces_lkm_clone3_hook, __NR_clone3);
-		samspaces_lkm_orig_clone3 = NULL;
-	}
-	if (samspaces_lkm_orig_clone || samspaces_lkm_clone_hook.live) {
-		samspaces_lkm_slot_entry_remove(&samspaces_lkm_clone_hook, __NR_clone);
-		samspaces_lkm_orig_clone = NULL;
+	if (samspaces_lkm_kclone_hook.live) {
+		ds_hook_remove(&samspaces_lkm_kclone_hook);
+		samspaces_lkm_orig_kclone = NULL;
 	}
 	if (samspaces_lkm_orig_reboot || samspaces_lkm_reboot_hook.live) {
 		samspaces_lkm_slot_entry_remove(&samspaces_lkm_reboot_hook, __NR_reboot);
@@ -1795,7 +1774,7 @@ bool samspaces_lkm_slot_ready(void)
 
 bool samspaces_lkm_slot_clone_ready(void)
 {
-	return samspaces_lkm_orig_clone != NULL && samspaces_lkm_orig_clone3 != NULL;
+	return samspaces_lkm_kclone_hook.live && samspaces_lkm_orig_kclone != NULL;
 }
 
 bool samspaces_lkm_slot_gate_enabled(void)
