@@ -114,18 +114,12 @@ int ds_compat_bind(const struct ds_compat_sym *tab, unsigned int count)
 
 int ds_compat_write(void *dst, unsigned long val)
 {
-	/*
-	 * one entry for data writes: the kernel fixmap slot first then the library
-	 * slot and the caller hears about it when neither lands
-	 */
-	struct hk_write w = { .nofault = true, .verify = true };
-	int ret;
+	/* kernel fixmap slot only; never touch HK_SLOT_LIBRARY under EL2/RKP */
+	struct hk_write w = {
+		.slot = HK_SLOT_KERNEL,
+		.nofault = true,
+		.verify = true,
+	};
 
-	w.slot = HK_SLOT_KERNEL;
-	ret = hk_write_run(dst, &val, sizeof(val), &w);
-	if (!ret)
-		return 0;
-
-	w.slot = HK_SLOT_LIBRARY;
 	return hk_write_run(dst, &val, sizeof(val), &w);
 }

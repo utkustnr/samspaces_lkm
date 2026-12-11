@@ -14,6 +14,7 @@
 const struct proc_ns_operations *samspaces_lkm_ns_ops_alias(const char *name, int type);
 
 int samspaces_lkm_ns_ops_host_init(void);
+struct ns_common *samspaces_lkm_ns_ops_host_pid_ns(void);
 const struct proc_ns_operations *samspaces_lkm_ns_ops_host_pid(void);
 const struct proc_ns_operations *samspaces_lkm_ns_ops_host_pid_for_children(void);
 

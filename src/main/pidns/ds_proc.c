@@ -87,7 +87,7 @@ static enum samspaces_lkm_ns_kind samspaces_lkm_ns_name_kind(const char *name, u
 	return SAMSPACES_LKM_NS_NONE;
 }
 
-static SAMSPACES_LKM_ENTRY __nocfi noinline struct dentry *
+SAMSPACES_LKM_ENTRY __nocfi noinline struct dentry *
 samspaces_lkm_ns_lookup(struct inode *dir, struct dentry *dentry,
 			unsigned int flags)
 {
@@ -123,27 +123,19 @@ samspaces_lkm_ns_lookup(struct inode *dir, struct dentry *dentry,
 		bool ours;
 
 		if (kind == SAMSPACES_LKM_NS_PID_FOR_CHILDREN) {
-			ns = samspaces_lkm_pidns_task_for_children(task);
-			ours = samspaces_lkm_pidns_is_ours(ns);
+			res = samspaces_lkm_ns_instantiate(
+				dentry, task, &samspaces_lkm_pidns_for_children_ops);
 		} else {
 			rcu_read_lock();
 			ns = task_active_pid_ns(task);
 			ours = samspaces_lkm_pidns_is_ours(ns);
 			rcu_read_unlock();
-		}
 
-		if (ours)
 			res = samspaces_lkm_ns_instantiate(
 				dentry, task,
-				(kind == SAMSPACES_LKM_NS_PID_FOR_CHILDREN)
-					? &samspaces_lkm_pidns_for_children_ops
-					: &samspaces_lkm_pidns_ops);
-		else
-			res = samspaces_lkm_ns_instantiate(
-				dentry, task,
-				(kind == SAMSPACES_LKM_NS_PID_FOR_CHILDREN)
-					? samspaces_lkm_host_pidfc_ops
-					: samspaces_lkm_host_pid_ops);
+				ours ? &samspaces_lkm_pidns_ops
+				     : samspaces_lkm_host_pid_ops);
+		}
 	}
 
 	put_task_struct(task);

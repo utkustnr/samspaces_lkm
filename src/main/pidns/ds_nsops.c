@@ -132,12 +132,16 @@ void samspaces_lkm_ns_neutralize(struct ns_common *ns, const struct proc_ns_oper
  */
 static struct pid_namespace *samspaces_lkm_host_pid_ns_object;
 
-static struct ns_common *samspaces_lkm_host_pid_get(struct task_struct *task)
+struct ns_common *samspaces_lkm_ns_ops_host_pid_ns(void)
 {
-
 	if (!samspaces_lkm_host_pid_ns_object)
 		return NULL;
 	return samspaces_lkm_pidns_ns(samspaces_lkm_host_pid_ns_object);
+}
+
+static struct ns_common *samspaces_lkm_host_pid_get(struct task_struct *task)
+{
+	return samspaces_lkm_ns_ops_host_pid_ns();
 }
 
 static void samspaces_lkm_host_ns_put(struct ns_common *ns)
@@ -149,7 +153,8 @@ static int samspaces_lkm_host_pid_install(struct nsset *nsset, struct ns_common 
 {
 	struct pid_namespace *active = task_active_pid_ns(current);
 
-	if (!ns_capable(samspaces_lkm_ks.init_user_ns, CAP_SYS_ADMIN) ||
+	if (!samspaces_lkm_ks.init_user_ns ||
+	    !ns_capable(samspaces_lkm_ks.init_user_ns, CAP_SYS_ADMIN) ||
 	    !ns_capable(nsset->cred->user_ns, CAP_SYS_ADMIN))
 		return -EPERM;
 

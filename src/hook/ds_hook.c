@@ -463,7 +463,9 @@ bool ds_hook_degrade_enabled(void)
 
 bool ds_hook_enter(struct ds_hook *h)
 {
+	unsigned long flags;
 	void *old;
+	bool ok = false;
 
 	if (!h || READ_ONCE(h->route) != DS_HOOK_KPROBE || !READ_ONCE(h->live))
 		return false;
@@ -471,11 +473,15 @@ bool ds_hook_enter(struct ds_hook *h)
 		return true;
 	if (!READ_ONCE(h->hook.live_gate))
 		return false;
-	if (xa_load(&h->hook.tasks, (unsigned long)current))
-		return false;
-	old = xa_store(&h->hook.tasks, (unsigned long)current, &h->hook,
-		       GFP_ATOMIC);
-	return !xa_is_err(old);
+
+	xa_lock_irqsave(&h->hook.tasks, flags);
+	if (!xa_load(&h->hook.tasks, (unsigned long)current)) {
+		old = __xa_store(&h->hook.tasks, (unsigned long)current,
+				 &h->hook, GFP_ATOMIC);
+		ok = !xa_is_err(old);
+	}
+	xa_unlock_irqrestore(&h->hook.tasks, flags);
+	return ok;
 }
 
 void ds_hook_leave(struct ds_hook *h)
@@ -495,10 +501,15 @@ int ds_hook_remove(struct ds_hook *h)
 		ret = ds_compat_write(h->slot, h->orig);
 	} else {
 		ret = hk_hook_remove(&h->hook);
+		if (!ret && h->route == DS_HOOK_TEXT) {
+			WRITE_ONCE(h->orig, 0);
+			WRITE_ONCE(h->hook.orig, 0);
+		}
 	}
 	if (ret)
 		ds_hook_warn("hook %s did not come back (%d)\n", h->name, ret);
-	h->live = false;
+	else
+		WRITE_ONCE(h->live, false);
 	return ret;
 }
 

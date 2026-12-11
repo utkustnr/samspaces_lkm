@@ -421,7 +421,11 @@ static struct ns_common *samspaces_lkm_pidns_get_active(struct task_struct *task
 	ns = samspaces_lkm_pidns_get(task_active_pid_ns(task));
 	rcu_read_unlock();
 
-	return ns ? samspaces_lkm_pidns_ns(ns) : NULL;
+	if (!ns)
+		return NULL;
+	if (!samspaces_lkm_pidns_is_ours(ns))
+		return samspaces_lkm_ns_ops_host_pid_ns();
+	return samspaces_lkm_pidns_ns(ns);
 }
 
 static struct ns_common *samspaces_lkm_pidns_get_for_children(struct task_struct *task)
@@ -434,16 +438,22 @@ static struct ns_common *samspaces_lkm_pidns_get_for_children(struct task_struct
 					 samspaces_lkm_task_nsproxy(task)));
 	task_unlock(task);
 
+	if (!ns)
+		return NULL;
+	if (!samspaces_lkm_pidns_is_ours(ns))
+		return samspaces_lkm_ns_ops_host_pid_ns();
+
 	/*
 	 * upstream refuses to hand out a namespace whose reaper is gone
 	 * (pidns_for_children_get), so a dead namespace reads as ENOENT
 	 */
-	if (ns && !samspaces_lkm_pidns_child_reaper(ns)) {
+	if (!samspaces_lkm_pidns_child_reaper(ns) ||
+	    !(samspaces_lkm_pidns_pid_allocated(ns) & PIDNS_ADDING)) {
 		samspaces_lkm_pidns_put(ns);
-		ns = NULL;
+		return NULL;
 	}
 
-	return ns ? samspaces_lkm_pidns_ns(ns) : NULL;
+	return samspaces_lkm_pidns_ns(ns);
 }
 
 static void samspaces_lkm_pidns_put_common(struct ns_common *ns)
@@ -502,7 +512,14 @@ static struct ns_common *samspaces_lkm_pidns_get_parent(struct ns_common *ns)
 	}
 
 	pid_ns = samspaces_lkm_pidns_get(pid_ns);
-	return pid_ns ? samspaces_lkm_pidns_ns(pid_ns) : ERR_PTR(-ENOMEM);
+	if (!pid_ns)
+		return ERR_PTR(-ENOMEM);
+	if (!samspaces_lkm_pidns_is_ours(pid_ns)) {
+		struct ns_common *host = samspaces_lkm_ns_ops_host_pid_ns();
+
+		return host ? host : ERR_PTR(-ENOENT);
+	}
+	return samspaces_lkm_pidns_ns(pid_ns);
 }
 
 static struct user_namespace *samspaces_lkm_pidns_owner(struct ns_common *ns)
@@ -550,13 +567,17 @@ int samspaces_lkm_pidns_reboot(struct pid_namespace *ns, int cmd)
 		return -EINVAL;
 	}
 
+	if (!ns_capable(samspaces_lkm_pidns_user_ns(ns), CAP_SYS_BOOT))
+		return -EPERM;
+
 	rcu_read_lock();
 	{
 		struct task_struct *reaper = READ_ONCE(
 			*(struct task_struct **)((char *)ns +
 				samspaces_lkm_layout_off(SAMSPACES_LKM_F_PID_NS_CHILD_REAPER)));
 
-		if (reaper) {
+		if (reaper && reaper != samspaces_lkm_reaper_task &&
+		    reaper != samspaces_lkm_pidns_retire_reaper) {
 			send_sig(SIGKILL, reaper, 1);
 			samspaces_lkm_info("pidns %p reboot=%d, reaper %d killed\n", ns,
 				samspaces_lkm_pidns_reboot_value(ns),
@@ -902,8 +923,10 @@ static int samspaces_lkm_pidns_ns_last_pid(SAMSPACES_LKM_CTL_TABLE *table, int w
 
 	/* the owner of the namespace authorizes the write, as upstream does */
 	if (write && (!samspaces_lkm_pidns_user_ns(ns) ||
-		      !ns_capable(samspaces_lkm_pidns_user_ns(ns),
-				  CAP_CHECKPOINT_RESTORE)))
+		      (!ns_capable(samspaces_lkm_pidns_user_ns(ns),
+				   CAP_CHECKPOINT_RESTORE) &&
+		       !ns_capable(samspaces_lkm_pidns_user_ns(ns),
+				   CAP_SYS_ADMIN))))
 		return -EPERM;
 
 	/*

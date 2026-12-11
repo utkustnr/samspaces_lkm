@@ -1003,6 +1003,12 @@ __nocfi noinline int samspaces_lkm_cn_wrap(unsigned long flags, struct task_stru
 	    (CLONE_NEWIPC | CLONE_SYSVSEM))
 		return samspaces_lkm_cn_call(flags, tsk);
 
+	if (!(flags & CLONE_NEWUSER) &&
+	    !ns_capable(samspaces_lkm_current_user_ns(), CAP_SYS_ADMIN)) {
+		ds_hook_leave(&samspaces_lkm_cn_hook);
+		return -EPERM;
+	}
+
 	if (want_pid) {
 		struct pid_namespace *old;
 
@@ -1048,7 +1054,7 @@ __nocfi noinline int samspaces_lkm_cn_wrap(unsigned long flags, struct task_stru
 			samspaces_lkm_ipcns_put(new_ipc);
 			return PTR_ERR(priv);
 		}
-		samspaces_lkm_ks.switch_task_namespaces(tsk, priv);
+		samspaces_lkm_nsproxy_switch(tsk, priv);
 		if (want_ipc)
 			samspaces_lkm_nsproxy_set_ipc_ns(priv, new_ipc);
 		else
@@ -1105,8 +1111,8 @@ static __nocfi noinline int samspaces_lkm_call_flag_check(int (*fn)(unsigned lon
 		"ret	x8\n"
 		"1:\n"
 		"ldp	x29, x30, [sp], #16\n"
-		: "+r"(arg)
-		: "r"(target)
+		: "+r"(arg), "+r"(target)
+		:
 		: "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x9", "x10", "x11",
 		  "x12", "x13", "x14", "x15", "x16", "x17", "cc", "memory");
 
@@ -1152,18 +1158,25 @@ static __nocfi noinline long samspaces_lkm_unshare_legacy(const struct pt_regs *
 	bool want_ipc = !kernel_ipc && (flags & CLONE_NEWIPC);
 	unsigned long mask = kernel_ipc ? CLONE_NEWPID :
 					  (CLONE_NEWPID | CLONE_NEWIPC);
+	struct ipc_namespace *old_ipc = NULL;
 	long ret;
+
+	if (flags & (CLONE_NEWIPC | CLONE_SYSVSEM))
+		old_ipc = samspaces_lkm_ipcns_get(samspaces_lkm_ipcns_current());
 
 	tmp.regs[0] = flags & ~mask;
 	if (!(tmp.regs[0] & SAMSPACES_LKM_NS_FLAGS))
 		tmp.regs[0] |= CLONE_NEWUTS;
 
 	ret = samspaces_lkm_orig_unshare(&tmp);
-	if (ret)
+	if (ret) {
+		samspaces_lkm_ipcns_put(old_ipc);
 		return ret;
+	}
 
 	if (flags & (CLONE_NEWIPC | CLONE_SYSVSEM))
-		samspaces_lkm_exit_sem(current);
+		samspaces_lkm_exit_sem_ns(current, old_ipc);
+	samspaces_lkm_ipcns_put(old_ipc);
 	if (flags & CLONE_NEWIPC)
 		samspaces_lkm_exit_shm(current);
 
@@ -1210,15 +1223,22 @@ static __nocfi noinline long samspaces_lkm_unshare_body(const struct pt_regs *re
 	if (!samspaces_lkm_unshare_precheck(flags))
 		return samspaces_lkm_orig_unshare(regs);
 
-	if (flags & (CLONE_NEWIPC | CLONE_SYSVSEM))
-		samspaces_lkm_exit_sem(current);
-	if (flags & CLONE_NEWIPC)
-		samspaces_lkm_exit_shm(current);
+	{
+		struct ipc_namespace *old_ipc = NULL;
 
-	ret = samspaces_lkm_orig_unshare(regs);
+		if (flags & (CLONE_NEWIPC | CLONE_SYSVSEM))
+			old_ipc = samspaces_lkm_ipcns_get(samspaces_lkm_ipcns_current());
 
-	if (!ret)
-		samspaces_lkm_keepalive_pin();
+		ret = samspaces_lkm_orig_unshare(regs);
+		if (!ret) {
+			if (flags & (CLONE_NEWIPC | CLONE_SYSVSEM))
+				samspaces_lkm_exit_sem_ns(current, old_ipc);
+			if (flags & CLONE_NEWIPC)
+				samspaces_lkm_exit_shm(current);
+			samspaces_lkm_keepalive_pin();
+		}
+		samspaces_lkm_ipcns_put(old_ipc);
+	}
 	return ret;
 }
 
@@ -1249,6 +1269,9 @@ static __nocfi noinline long samspaces_lkm_reboot_body(const struct pt_regs *reg
 	    (magic2 != LINUX_REBOOT_MAGIC2 && magic2 != LINUX_REBOOT_MAGIC2A &&
 	     magic2 != LINUX_REBOOT_MAGIC2B && magic2 != LINUX_REBOOT_MAGIC2C))
 		return samspaces_lkm_orig_reboot(regs);
+
+	if (!ns_capable(samspaces_lkm_pidns_user_ns(ns), CAP_SYS_BOOT))
+		return -EPERM;
 
 	ret = samspaces_lkm_pidns_reboot(ns, cmd);
 	if (ret)
@@ -1373,13 +1396,15 @@ __nocfi noinline void samspaces_lkm_clone_ctx_leave(struct samspaces_lkm_clone_c
 		struct nsproxy *cur = samspaces_lkm_task_nsproxy(current);
 		struct ipc_namespace *drop_ipc = NULL;
 
-		if (ctx->want_ipc && samspaces_lkm_nsproxy_last(cur))
-			drop_ipc = samspaces_lkm_nsproxy_ipc_ns(cur);
-		samspaces_lkm_nsproxy_set_pid_ns_for_children(
-			cur, (struct pid_namespace *)ctx->save_pid);
-		samspaces_lkm_nsproxy_set_ipc_ns(
-			cur, (struct ipc_namespace *)ctx->save_ipc);
-		samspaces_lkm_nsproxy_drop(drop_ipc);
+		if (cur && samspaces_lkm_nsproxy_last(cur)) {
+			if (ctx->want_ipc)
+				drop_ipc = samspaces_lkm_nsproxy_ipc_ns(cur);
+			samspaces_lkm_nsproxy_set_pid_ns_for_children(
+				cur, (struct pid_namespace *)ctx->save_pid);
+			samspaces_lkm_nsproxy_set_ipc_ns(
+				cur, (struct ipc_namespace *)ctx->save_ipc);
+			samspaces_lkm_nsproxy_drop(drop_ipc);
+		}
 		return;
 	}
 
@@ -1396,9 +1421,14 @@ static int samspaces_lkm_clone_ns_check(unsigned long flags)
 {
 	if ((flags & CLONE_THREAD) && (flags & (CLONE_NEWUSER | CLONE_NEWPID)))
 		return -EINVAL;
+	if ((flags & CLONE_PARENT) && (flags & CLONE_NEWPID))
+		return -EINVAL;
 	if ((flags & (CLONE_NEWIPC | CLONE_SYSVSEM)) ==
 	    (CLONE_NEWIPC | CLONE_SYSVSEM))
 		return -EINVAL;
+	if (!(flags & CLONE_NEWUSER) &&
+	    !ns_capable(samspaces_lkm_current_user_ns(), CAP_SYS_ADMIN))
+		return -EPERM;
 	return 0;
 }
 
