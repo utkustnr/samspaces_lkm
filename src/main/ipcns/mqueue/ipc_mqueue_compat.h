@@ -170,6 +170,7 @@ int samspaces_lkm_mq_get_compat_sigevent(struct sigevent *event,
 #define simple_lookup		samspaces_lkm_mq_simple_lookup
 #define kill_litter_super	samspaces_lkm_mq_kill_sb
 
+extern const struct dentry_operations samspaces_lkm_mq_dops;
 int samspaces_lkm_mq_simple_statfs(struct dentry *dentry, struct kstatfs *buf);
 struct dentry *samspaces_lkm_mq_simple_lookup(struct inode *dir,
 					  struct dentry *dentry,

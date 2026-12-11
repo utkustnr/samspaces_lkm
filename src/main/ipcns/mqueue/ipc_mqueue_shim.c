@@ -218,6 +218,8 @@ struct dentry *(*samspaces_lkm_p_d_alloc)(struct dentry *parent,
 					  const struct qstr *name);
 struct dentry *(*samspaces_lkm_p_d_lookup)(const struct dentry *parent,
 					   const struct qstr *name);
+static void (*samspaces_lkm_p_kill_litter_super)(struct super_block *sb);
+static void (*samspaces_lkm_p_d_genocide)(struct dentry *dentry);
 struct sock *(*samspaces_lkm_p_netlink_getsockbyfilp)(struct file *filp);
 struct sock *(*samspaces_lkm_p_netlink_getsockbyfd)(int fd);
 typeof(&netlink_attachskb) samspaces_lkm_p_netlink_attachskb;
@@ -239,7 +241,9 @@ typeof(&get_compat_sigevent) samspaces_lkm_p_get_compat_sigevent;
 __nocfi noinline struct ucounts *samspaces_lkm_mq_ucounts_get(void)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 11, 0)
-	if (!samspaces_lkm_ks.ucounts_put)
+	if (!samspaces_lkm_ks.ucounts_put ||
+	    !samspaces_lkm_ks.ucounts_inc_rlimit ||
+	    !samspaces_lkm_ks.ucounts_dec_rlimit)
 		return NULL;
 	if (samspaces_lkm_ks.ucounts_get)
 		return samspaces_lkm_ks.ucounts_get(current_ucounts());
@@ -464,10 +468,18 @@ int samspaces_lkm_mqueue_shim_init(void)
 	SAMSPACES_LKM_MQ_RESOLVE(samspaces_lkm_p_fs_context_for_mount,
 			     "fs_context_for_mount");
 	SAMSPACES_LKM_MQ_RESOLVE(samspaces_lkm_p_get_tree_keyed, "get_tree_keyed");
-	samspaces_lkm_p_d_alloc =
-		(typeof(samspaces_lkm_p_d_alloc))samspaces_lkm_sym("d_alloc");
-	samspaces_lkm_p_d_lookup =
-		(typeof(samspaces_lkm_p_d_lookup))samspaces_lkm_sym("d_lookup");
+	SAMSPACES_LKM_MQ_RESOLVE(samspaces_lkm_p_d_alloc, "d_alloc");
+	SAMSPACES_LKM_MQ_RESOLVE(samspaces_lkm_p_d_lookup, "d_lookup");
+	samspaces_lkm_p_kill_litter_super =
+		(typeof(samspaces_lkm_p_kill_litter_super))
+		samspaces_lkm_sym("kill_litter_super");
+	samspaces_lkm_p_d_genocide =
+		(typeof(samspaces_lkm_p_d_genocide))
+		samspaces_lkm_sym("d_genocide");
+	if (!samspaces_lkm_p_kill_litter_super && !samspaces_lkm_p_d_genocide) {
+		samspaces_lkm_warn("mqueue shim: kill_litter_super/d_genocide not found\n");
+		missing++;
+	}
 	/*
 	 * 6.18 renamed netlink_getsockbyfilp to netlink_getsockbyfd with the
 	 * same signature, so the newer name is asked first and the old one
@@ -492,8 +504,10 @@ int samspaces_lkm_mqueue_shim_init(void)
 	SAMSPACES_LKM_MQ_RESOLVE(samspaces_lkm_p_schedule_hrtimeout_range_clock,
 			     "schedule_hrtimeout_range_clock");
 #ifdef CONFIG_COMPAT
-	SAMSPACES_LKM_MQ_RESOLVE(samspaces_lkm_p_get_compat_sigevent,
-			     "get_compat_sigevent");
+	if (samspaces_lkm_caps.compat32.owner == SAMSPACES_LKM_KERNEL)
+		samspaces_lkm_p_get_compat_sigevent =
+			(typeof(samspaces_lkm_p_get_compat_sigevent))
+			samspaces_lkm_sym("get_compat_sigevent");
 #endif
 
 	if (missing) {
@@ -503,14 +517,18 @@ int samspaces_lkm_mqueue_shim_init(void)
 	}
 
 	/*
-	 * mqueue cannot mount or open a queue without these, so they join the
-	 * readiness gate instead of degrading one operation at a time
+	 * mqueue cannot mount, open, or evict a queue safely without these
 	 */
 	if (!samspaces_lkm_ks.fc_mount || !samspaces_lkm_ks.put_fs_context ||
-	    !samspaces_lkm_ks.dentry_open || !samspaces_lkm_ks.mntget) {
-		samspaces_lkm_warn("mqueue shim: mount/open helpers missing (fc_mount=%p put_fs_context=%p dentry_open=%p mntget=%p), POSIX mqueue disabled\n",
-			       samspaces_lkm_ks.fc_mount, samspaces_lkm_ks.put_fs_context,
-			       samspaces_lkm_ks.dentry_open, samspaces_lkm_ks.mntget);
+	    !samspaces_lkm_ks.dentry_open || !samspaces_lkm_ks.mntget ||
+	    !samspaces_lkm_ks.ihold || !samspaces_lkm_ks.clear_inode ||
+	    !samspaces_lkm_ks.inode_init_once || !samspaces_lkm_ks.d_instantiate ||
+	    !samspaces_lkm_ks.inc_nlink || !samspaces_lkm_ks.drop_nlink ||
+	    !samspaces_lkm_ks.path_put || !samspaces_lkm_ks.mnt_want_write ||
+	    !samspaces_lkm_ks.mnt_drop_write || !samspaces_lkm_ks.wake_q_add_safe ||
+	    !samspaces_lkm_ks.wake_up_q || !samspaces_lkm_ks.vfs_unlink ||
+	    !samspaces_lkm_ks.inode_permission) {
+		samspaces_lkm_warn("mqueue shim: required VFS/wake helpers missing, POSIX mqueue disabled\n");
 		return -ENODATA;
 	}
 
@@ -556,7 +574,7 @@ static int samspaces_lkm_mq_d_delete(const struct dentry *dentry)
 	return 1;	
 }
 
-static const struct dentry_operations samspaces_lkm_mq_dops = {
+const struct dentry_operations samspaces_lkm_mq_dops = {
 	.d_delete = samspaces_lkm_mq_d_delete,
 };
 
@@ -584,7 +602,13 @@ struct dentry *samspaces_lkm_mq_simple_lookup(struct inode *dir,
 	return NULL;
 }
 
-void samspaces_lkm_mq_kill_sb(struct super_block *sb)
+__nocfi noinline void samspaces_lkm_mq_kill_sb(struct super_block *sb)
 {
+	if (samspaces_lkm_p_kill_litter_super) {
+		samspaces_lkm_p_kill_litter_super(sb);
+		return;
+	}
+	if (samspaces_lkm_p_d_genocide && sb->s_root)
+		samspaces_lkm_p_d_genocide(sb->s_root);
 	kill_anon_super(sb);
 }

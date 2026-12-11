@@ -541,6 +541,8 @@ static void mqueue_free_inode(struct inode *inode)
 	kmem_cache_free(mqueue_inode_cachep, MQUEUE_I(inode));
 }
 
+static __nocfi noinline void remove_notification(struct mqueue_inode_info *info);
+
 static void mqueue_evict_inode(struct inode *inode)
 {
 	struct mqueue_inode_info *info;
@@ -556,6 +558,7 @@ static void mqueue_evict_inode(struct inode *inode)
 	ipc_ns = get_ns_from_inode(inode);
 	info = MQUEUE_I(inode);
 	spin_lock(&info->lock);
+	remove_notification(info);
 	while ((msg = msg_get(info)) != NULL)
 		list_add_tail(&msg->m_list, &tmp_msg);
 	kfree(info->node_cache);
@@ -940,15 +943,25 @@ static __nocfi noinline struct dentry *samspaces_lkm_mq_lookup(struct dentry *ba
 {
 	size_t len = strlen(name);
 	struct dentry *alias;
-
-	/* the kernel refuses a name carrying a slash */
-	if (memchr(name, '/', len))
-		return ERR_PTR(-EACCES);
-	struct qstr q = {
-		.name = name,
-		.hash_len = hashlen_create(full_name_hash(NULL, name, len), len),
-	};
 	struct dentry *d;
+	struct qstr q;
+	int err;
+
+	if (!len)
+		return ERR_PTR(-EACCES);
+	if (len > NAME_MAX)
+		return ERR_PTR(-ENAMETOOLONG);
+	/* refuse slashes, "." and ".." just like lookup_one_common() */
+	if (memchr(name, '/', len) ||
+	    (name[0] == '.' && (len == 1 || (len == 2 && name[1] == '.'))))
+		return ERR_PTR(-EACCES);
+
+	err = samspaces_lkm_mq_inode_permission(base, MAY_EXEC);
+	if (err)
+		return ERR_PTR(err);
+
+	q.name = (const unsigned char *)name;
+	q.hash_len = hashlen_create(full_name_hash(base, name, len), len);
 
 	if (!samspaces_lkm_p_d_alloc)
 		return ERR_PTR(-ENOSYS);
@@ -965,6 +978,7 @@ static __nocfi noinline struct dentry *samspaces_lkm_mq_lookup(struct dentry *ba
 	if (!d)
 		return ERR_PTR(-ENOMEM);
 
+	d_set_d_op(d, &samspaces_lkm_mq_dops);
 	/* d_splice_alias answers NULL when there is no alias */
 	alias = d_splice_alias(NULL, d);
 	return alias ? alias : d;
@@ -1776,6 +1790,7 @@ static const struct inode_operations mqueue_dir_inode_operations = {
 };
 
 static const struct file_operations mqueue_file_operations = {
+	.owner = THIS_MODULE,
 	.flush = mqueue_flush_file,
 	.poll = mqueue_poll_file,
 	.read = mqueue_read_file,
@@ -1870,23 +1885,24 @@ int __init samspaces_lkm_mqueue_fs_init(void)
 		goto out_kmem;
 	}
 
+	error = samspaces_lkm_mq_init_ns(samspaces_lkm_ipcns_host_ns());
+	if (error)
+		goto out_filesystem;
+
 	if (!samspaces_lkm_setup_mq_sysctls(samspaces_lkm_ipcns_host_ns())) {
+		struct ipc_namespace *host = samspaces_lkm_ipcns_host_ns();
+
 		samspaces_lkm_warn("mqueue: sysctl registration failed\n");
+		samspaces_lkm_mq_clear_sbinfo(host);
+		samspaces_lkm_mq_put_mnt(host);
+		samspaces_lkm_ipcns_set_mq_mnt(host, NULL);
 		error = -ENOMEM;
 		goto out_filesystem;
 	}
 
-	spin_lock_init(&mq_lock);
-
-	error = samspaces_lkm_mq_init_ns(samspaces_lkm_ipcns_host_ns());
-	if (error)
-		goto out_sysctl;
-
-	samspaces_lkm_info("mqueue shim ready (12 unexported VFS/netlink/timer helpers resolved)\n");
+	samspaces_lkm_info("mqueue shim ready\n");
 	return 0;
 
-out_sysctl:
-	samspaces_lkm_retire_mq_sysctls(samspaces_lkm_ipcns_host_ns());
 out_filesystem:
 	unregister_filesystem(&mqueue_fs_type);
 	samspaces_lkm_mqueue_shim_retract();
