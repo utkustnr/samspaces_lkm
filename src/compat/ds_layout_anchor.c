@@ -248,8 +248,15 @@ static bool ds_anchor_task(struct ds_compat_layout *l, unsigned long init_task,
 	    ds_anchor_find_ptr(init_task, DS_ANCHOR_TASK_WIN, init_sighand, &off_sighand))
 		ok &= ds_anchor_set(l, "task_struct", "sighand", off_sighand);
 
-	if (ds_anchor_find_u32(init_task, DS_ANCHOR_TASK_WIN,
-			       PF_KTHREAD | PF_IDLE, &off_flags))
+	if (!ds_anchor_find_u32(init_task, DS_ANCHOR_TASK_WIN,
+				PF_KTHREAD | PF_IDLE, &off_flags)) {
+#ifdef PF_NO_SETAFFINITY
+		ds_anchor_find_u32(init_task, DS_ANCHOR_TASK_WIN,
+				   PF_KTHREAD | PF_IDLE | PF_NO_SETAFFINITY,
+				   &off_flags);
+#endif
+	}
+	if (off_flags)
 		ok &= ds_anchor_set(l, "task_struct", "flags", off_flags);
 
 	return ok;
@@ -392,7 +399,7 @@ static bool ds_anchor_pidns(struct ds_compat_layout *l, unsigned long init_pid_n
 {
 	u32 off_user = 0, off_inum = 0;
 	u32 off_ns, off_level, off_parent, off_alloc, off_ucounts, off_reboot;
-	u32 off_idr = 8, off_cachep, off_reaper = 0;
+	u32 off_idr = offsetof(struct pid_namespace, idr), off_cachep, off_reaper = 0;
 	unsigned long v;
 	u32 u;
 	bool ok = true;
@@ -517,6 +524,6 @@ bool ds_compat_layout_anchor(struct ds_compat_layout *l)
 	}
 
 	pr_info("[I] [%s] layout: no BTF, anchors task=%d nsproxy=%d pid=%d pidns=%d, module owned structs keep the build layout\n",
-		l->module, task, nsproxy, pid, pidns);
+		l->module ? l->module : "compat", task, nsproxy, pid, pidns);
 	return task || nsproxy || pid || pidns;
 }

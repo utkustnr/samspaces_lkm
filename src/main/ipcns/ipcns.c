@@ -850,8 +850,7 @@ int samspaces_lkm_ipcns_init(void)
 			       samspaces_lkm_ipcns_host);
 	}
 
-	if (samspaces_lkm_caps.sysvipc.owner != SAMSPACES_LKM_KERNEL)
-		samspaces_lkm_ipc_sysctls_init();
+	samspaces_lkm_ipc_sysctls_init();
 
 	if (samspaces_lkm_ipcns_kernel_owned &&
 	    samspaces_lkm_caps.sysvipc.owner == SAMSPACES_LKM_MODULE) {

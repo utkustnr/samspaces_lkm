@@ -109,6 +109,8 @@ static struct ctl_table mq_sysctls[] = {
 
 static bool samspaces_lkm_mq_sysctl_fields_ok(void)
 {
+	if (!samspaces_lkm_ipcns_is_kernel_owned())
+		return true;
 	if (!samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_MQ_SET) ||
 	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_MQ_SYSCTLS) ||
 	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_USER_NS) ||
@@ -257,15 +259,19 @@ bool samspaces_lkm_setup_mq_sysctls(struct ipc_namespace *ns)
 	return true;
 }
 
-void samspaces_lkm_retire_mq_sysctls(struct ipc_namespace *ns)
+__nocfi noinline void samspaces_lkm_retire_mq_sysctls(struct ipc_namespace *ns)
 {
 	const struct ctl_table *tbl;
 
+	if (!ns || !samspaces_lkm_sysctl_ready() ||
+	    !samspaces_lkm_mq_sysctl_fields_ok())
+		return;
 	if (!*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns))
 		return;
 
 	tbl = (*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns))->ctl_table_arg;
-	unregister_sysctl_table(*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns));
+	if (samspaces_lkm_ks.unregister_sysctl_table)
+		samspaces_lkm_ks.unregister_sysctl_table(*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns));
 	*SAMSPACES_LKM_NS_MQ_SYSCTLS(ns) = NULL;
 	samspaces_lkm_sysctl_retire_set(SAMSPACES_LKM_NS_MQ_SET(ns));
 	kfree(tbl);

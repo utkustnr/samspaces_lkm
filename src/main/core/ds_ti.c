@@ -6,6 +6,7 @@
 #include <linux/kernel.h>
 #include <linux/bitops.h>
 #include <linux/sched.h>
+#include <linux/cred.h>
 #include <linux/nsproxy.h>
 #include <linux/ipc_namespace.h>
 #include <linux/pid_namespace.h>
@@ -82,6 +83,7 @@ static struct ds_compat_field samspaces_lkm_fields[SAMSPACES_LKM_FIELD_COUNT] = 
 	SAMSPACES_LKM_FIELD_ARR(SAMSPACES_LKM_F_PID_NUMBERS, pid, numbers)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_UPID_NR, upid, nr)
 	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_UPID_NS, upid, ns)
+	SAMSPACES_LKM_FIELD(SAMSPACES_LKM_F_CRED_USER_NS, cred, user_ns)
 	SAMSPACES_LKM_FIELD_MQ(SAMSPACES_LKM_F_IPC_NS_MQ_QUEUES_MAX, ipc_namespace, mq_queues_max)
 	SAMSPACES_LKM_FIELD_MQ(SAMSPACES_LKM_F_IPC_NS_MQ_MSG_MAX, ipc_namespace, mq_msg_max)
 	SAMSPACES_LKM_FIELD_MQ(SAMSPACES_LKM_F_IPC_NS_MQ_MSGSIZE_MAX, ipc_namespace, mq_msgsize_max)
@@ -387,9 +389,14 @@ void samspaces_lkm_layout_show(struct seq_file *m)
 
 static bool samspaces_lkm_layout_state_ok(u8 state)
 {
-	return state == DS_COMPAT_OK || state == DS_COMPAT_VERIFIED ||
-	       state == DS_COMPAT_ANCHORED || state == DS_COMPAT_MANUAL ||
-	       state == DS_COMPAT_BUILD;
+	if (state == DS_COMPAT_OK || state == DS_COMPAT_VERIFIED ||
+	    state == DS_COMPAT_ANCHORED || state == DS_COMPAT_MANUAL)
+		return true;
+#if defined(SAMSPACES_LKM_LAYOUT_FALLBACK) || defined(SAMSPACES_LKM_LAYOUT_FORCE_BUILD)
+	return state == DS_COMPAT_BUILD;
+#else
+	return false;
+#endif
 }
 
 bool samspaces_lkm_layout_ok(enum samspaces_lkm_field_id id)

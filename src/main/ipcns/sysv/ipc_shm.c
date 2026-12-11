@@ -638,6 +638,7 @@ static int shm_set_policy(struct vm_area_struct *vma, struct mempolicy *mpol)
 	return err;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
 static struct mempolicy *shm_get_policy(struct vm_area_struct *vma,
 					unsigned long addr, pgoff_t *ilx)
 {
@@ -648,6 +649,18 @@ static struct mempolicy *shm_get_policy(struct vm_area_struct *vma,
 		mpol = sfd->vm_ops->get_policy(vma, addr, ilx);
 	return mpol;
 }
+#else
+static struct mempolicy *shm_get_policy(struct vm_area_struct *vma,
+					unsigned long addr)
+{
+	struct shm_file_data *sfd = shm_file_data(vma->vm_file);
+	struct mempolicy *mpol = vma->vm_policy;
+
+	if (sfd->vm_ops->get_policy)
+		mpol = sfd->vm_ops->get_policy(vma, addr);
+	return mpol;
+}
+#endif
 #endif
 
 static int shm_mmap(struct file *file, struct vm_area_struct *vma)
@@ -1016,16 +1029,8 @@ static void shm_add_rss_swap(struct shmid_kernel *shp,
 		struct hstate *h = hstate_file(shp->shm_file);
 		*rss_add += pages_per_huge_page(h) * mapping->nrpages;
 	} else {
-#ifdef CONFIG_SHMEM
-		struct shmem_inode_info *info = SHMEM_I(inode);
-
-		spin_lock_irq(&info->lock);
+		/* avoid unverified SHMEM_I(inode) negative-offset spinlock across vendor KMI */
 		*rss_add += inode->i_mapping->nrpages;
-		*swp_add += info->swapped;
-		spin_unlock_irq(&info->lock);
-#else
-		*rss_add += inode->i_mapping->nrpages;
-#endif
 	}
 }
 

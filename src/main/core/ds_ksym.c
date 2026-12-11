@@ -46,7 +46,12 @@ struct user_namespace *samspaces_lkm_get_user_ns(struct user_namespace *ns)
 struct user_namespace *samspaces_lkm_current_user_ns(void)
 {
 #ifdef CONFIG_USER_NS
-	return samspaces_lkm_task_cred(current)->user_ns;
+	const struct cred *cred = samspaces_lkm_task_cred(current);
+
+	if (samspaces_lkm_layout_ok(SAMSPACES_LKM_F_CRED_USER_NS))
+		return READ_ONCE(*(struct user_namespace **)((const char *)cred +
+			samspaces_lkm_layout_off(SAMSPACES_LKM_F_CRED_USER_NS)));
+	return cred->user_ns;
 #else
 	return samspaces_lkm_ks.init_user_ns;
 #endif

@@ -159,7 +159,8 @@ void ds_compat_layout_fallback(struct ds_compat_layout *l)
 		struct ds_compat_field *f = &l->fields[i];
 
 		if (f->state == DS_COMPAT_OK || f->state == DS_COMPAT_VERIFIED ||
-		    f->state == DS_COMPAT_ANCHORED || f->state == DS_COMPAT_BUILD)
+		    f->state == DS_COMPAT_ANCHORED || f->state == DS_COMPAT_BUILD ||
+		    f->state == DS_COMPAT_MANUAL || f->state == DS_COMPAT_DIFFERS)
 			continue;
 		f->live = f->build;
 		f->live_size = f->build_size;
@@ -171,7 +172,8 @@ void ds_compat_layout_fallback(struct ds_compat_layout *l)
 		struct ds_compat_type *t = &l->types[i];
 
 		if (t->state == DS_COMPAT_OK || t->state == DS_COMPAT_VERIFIED ||
-		    t->state == DS_COMPAT_ANCHORED || t->state == DS_COMPAT_BUILD)
+		    t->state == DS_COMPAT_ANCHORED || t->state == DS_COMPAT_BUILD ||
+		    t->state == DS_COMPAT_MANUAL || t->state == DS_COMPAT_DIFFERS)
 			continue;
 		t->live = t->build;
 		t->state = DS_COMPAT_BUILD;

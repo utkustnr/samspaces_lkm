@@ -285,6 +285,8 @@ static struct ctl_table samspaces_lkm_ipc_sysctls[] = {
 			samspaces_lkm_ipcns_off(SAMSPACES_LKM_F_IPC_NS_IPC_SYSCTLS)))
 static bool samspaces_lkm_ipc_sysctl_fields_ok(void)
 {
+	if (!samspaces_lkm_ipcns_is_kernel_owned())
+		return true;
 	if (!samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_IPC_SET) ||
 	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_IPC_SYSCTLS) ||
 	    !samspaces_lkm_layout_ok(SAMSPACES_LKM_F_IPC_NS_USER_NS) ||
@@ -303,12 +305,12 @@ static bool samspaces_lkm_ipc_sysctl_fields_ok(void)
 
 static struct ctl_table_set *samspaces_lkm_ipc_set_lookup(struct ctl_table_root *root)
 {
-	return SAMSPACES_LKM_NS_IPC_SET(samspaces_lkm_ipcns_task_ns(current));
+	return SAMSPACES_LKM_NS_IPC_SET(samspaces_lkm_ipcns_current());
 }
 
 static int samspaces_lkm_ipc_set_is_seen(struct ctl_table_set *set)
 {
-	return SAMSPACES_LKM_NS_IPC_SET(samspaces_lkm_ipcns_task_ns(current)) == set;
+	return SAMSPACES_LKM_NS_IPC_SET(samspaces_lkm_ipcns_current()) == set;
 }
 
 static void samspaces_lkm_ipc_set_ownership(struct ctl_table_header *head,
@@ -424,11 +426,17 @@ __nocfi noinline void samspaces_lkm_ipc_sysctls_retire(struct ipc_namespace *ns)
 {
 	const struct ctl_table *tbl;
 
+	if (!ns || !samspaces_lkm_ipc_sysctls_ready ||
+	    !samspaces_lkm_retire_sysctl_set_fn ||
+	    (samspaces_lkm_ipcns_is_kernel_owned() &&
+	     !samspaces_lkm_ipc_sysctl_fields_ok()))
+		return;
 	if (!*SAMSPACES_LKM_NS_IPC_SYSCTLS(ns))
 		return;
 
 	tbl = (*SAMSPACES_LKM_NS_IPC_SYSCTLS(ns))->ctl_table_arg;
-	unregister_sysctl_table(*SAMSPACES_LKM_NS_IPC_SYSCTLS(ns));
+	if (samspaces_lkm_ks.unregister_sysctl_table)
+		samspaces_lkm_ks.unregister_sysctl_table(*SAMSPACES_LKM_NS_IPC_SYSCTLS(ns));
 	*SAMSPACES_LKM_NS_IPC_SYSCTLS(ns) = NULL;
 	samspaces_lkm_retire_sysctl_set_fn(SAMSPACES_LKM_NS_IPC_SET(ns));
 	kfree(tbl);
@@ -463,22 +471,23 @@ static __nocfi noinline int samspaces_lkm_ipc_sysctls_host_setup(void)
 {
 	int i;
 
-	if (!samspaces_lkm_ks.register_sysctl) {
-		samspaces_lkm_warn("register_sysctl unavailable, the SysV limits stay unexposed\n");
+	if (!samspaces_lkm_ks.register_sysctl ||
+	    !samspaces_lkm_ks.unregister_sysctl_table) {
+		samspaces_lkm_warn("register/unregister_sysctl unavailable, the SysV limits stay unexposed\n");
 		return 0;
 	}
 
 	/*
 	 * the handlers relocate table->data from init_ipc_ns to the caller's
-	 * namespace, so the entries have to start from the init fields instead
-	 * of the NULL they carry in the shared table
+	 * namespace, so use the active ipcns offset matching samspaces_lkm_ipc_ns_of()
 	 */
 	for (i = 0; i < SAMSPACES_LKM_IPC_SYSCTL_COUNT; i++) {
 		enum samspaces_lkm_field_id id = samspaces_lkm_ipc_sysctl_fields[i];
 
 		if (id == SAMSPACES_LKM_FIELD_COUNT)
 			continue;
-		samspaces_lkm_ipc_sysctls[i].data = SAMSPACES_LKM_INIT_NS_FIELD(id);
+		samspaces_lkm_ipc_sysctls[i].data =
+			(void *)((char *)&init_ipc_ns + samspaces_lkm_ipcns_off(id));
 	}
 
 	samspaces_lkm_sysctl_mni = IPCMNI;
@@ -532,18 +541,22 @@ __nocfi noinline void samspaces_lkm_sysctl_setup_set(struct ctl_table_set *set,
 				struct ctl_table_root *root,
 				int (*is_seen)(struct ctl_table_set *))
 {
-	samspaces_lkm_setup_sysctl_set_fn(set, root, is_seen);
+	if (samspaces_lkm_setup_sysctl_set_fn)
+		samspaces_lkm_setup_sysctl_set_fn(set, root, is_seen);
 }
 
 __nocfi noinline void samspaces_lkm_sysctl_retire_set(struct ctl_table_set *set)
 {
-	samspaces_lkm_retire_sysctl_set_fn(set);
+	if (samspaces_lkm_retire_sysctl_set_fn)
+		samspaces_lkm_retire_sysctl_set_fn(set);
 }
 
 __nocfi noinline struct ctl_table_header *samspaces_lkm_sysctl_register_table(
 	struct ctl_table_set *set, const char *path, struct ctl_table *table,
 	size_t table_size)
 {
+	if (!samspaces_lkm_register_sysctl_table_fn)
+		return NULL;
 	return samspaces_lkm_register_sysctl_table_fn(set, path, table
 						  SAMSPACES_LKM_REG_SYSCTL_PASS);
 }
@@ -580,11 +593,12 @@ int samspaces_lkm_ipc_sysctls_init(void)
 
 	samspaces_lkm_ipc_sysctls_ready = true;
 
-	
-	if (samspaces_lkm_ipc_sysctls_host_setup()) {
-		samspaces_lkm_ipc_sysctls_ready = false;
-		samspaces_lkm_warn("host ipc sysctls registration failed - falling back to the SYSVIPC_SYSCTL=n equivalent (ipc namespaces keep working, the /proc/sys/kernel/{shmmax,...} files will be missing)\n");
-		return 0;
+	if (samspaces_lkm_caps.sysvipc.owner == SAMSPACES_LKM_MODULE ||
+	    !samspaces_lkm_ipcns_is_kernel_owned()) {
+		if (samspaces_lkm_ipc_sysctls_host_setup()) {
+			samspaces_lkm_warn("host ipc sysctls registration failed - falling back to SYSVIPC_SYSCTL=n equivalent\n");
+			return 0;
+		}
 	}
 
 	return 0;

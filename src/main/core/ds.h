@@ -47,14 +47,14 @@ static inline const char *samspaces_lkm_task_comm(const struct task_struct *task
 
 static inline struct nsproxy *samspaces_lkm_task_nsproxy(const struct task_struct *task)
 {
-	return *(struct nsproxy **)((char *)task +
-				    samspaces_lkm_layout_off(SAMSPACES_LKM_F_TASK_NSPROXY));
+	return READ_ONCE(*(struct nsproxy **)((char *)task +
+				    samspaces_lkm_layout_off(SAMSPACES_LKM_F_TASK_NSPROXY)));
 }
 
 static inline struct pid *samspaces_lkm_task_thread_pid(const struct task_struct *task)
 {
-	return *(struct pid **)((char *)task +
-				samspaces_lkm_layout_off(SAMSPACES_LKM_F_TASK_THREAD_PID));
+	return READ_ONCE(*(struct pid **)((char *)task +
+				samspaces_lkm_layout_off(SAMSPACES_LKM_F_TASK_THREAD_PID)));
 }
 
 static inline struct list_head *samspaces_lkm_task_tasks(const struct task_struct *task)
@@ -72,7 +72,7 @@ samspaces_lkm_task_from_tasks(struct list_head *node)
 
 static inline struct task_struct *samspaces_lkm_next_task(struct task_struct *task)
 {
-	return samspaces_lkm_task_from_tasks(samspaces_lkm_task_tasks(task)->next);
+	return samspaces_lkm_task_from_tasks(READ_ONCE(samspaces_lkm_task_tasks(task)->next));
 }
 
 static inline struct mm_struct *samspaces_lkm_task_mm(const struct task_struct *task)
@@ -101,14 +101,14 @@ static inline struct sighand_struct *samspaces_lkm_task_sighand(const struct tas
 
 static inline const struct cred *samspaces_lkm_task_cred(const struct task_struct *task)
 {
-	return *(const struct cred **)((char *)task +
-					samspaces_lkm_layout_off(SAMSPACES_LKM_F_TASK_CRED));
+	return READ_ONCE(*(const struct cred **)((char *)task +
+					samspaces_lkm_layout_off(SAMSPACES_LKM_F_TASK_CRED)));
 }
 
 static inline const struct cred *samspaces_lkm_task_real_cred(const struct task_struct *task)
 {
-	return *(const struct cred **)((char *)task +
-					samspaces_lkm_layout_off(SAMSPACES_LKM_F_TASK_REAL_CRED));
+	return READ_ONCE(*(const struct cred **)((char *)task +
+					samspaces_lkm_layout_off(SAMSPACES_LKM_F_TASK_REAL_CRED)));
 }
 
 static inline unsigned int samspaces_lkm_task_flags(const struct task_struct *task)
@@ -120,30 +120,30 @@ static inline unsigned int samspaces_lkm_task_flags(const struct task_struct *ta
 static inline struct ipc_namespace *
 samspaces_lkm_nsproxy_ipc_ns(const struct nsproxy *nsproxy)
 {
-	return *(struct ipc_namespace **)((char *)nsproxy +
-					  samspaces_lkm_layout_off(SAMSPACES_LKM_F_NSPROXY_IPC_NS));
+	return READ_ONCE(*(struct ipc_namespace **)((char *)nsproxy +
+					  samspaces_lkm_layout_off(SAMSPACES_LKM_F_NSPROXY_IPC_NS)));
 }
 
 static inline void samspaces_lkm_nsproxy_set_ipc_ns(struct nsproxy *nsproxy,
 						struct ipc_namespace *ns)
 {
-	*(struct ipc_namespace **)((char *)nsproxy +
-				   samspaces_lkm_layout_off(SAMSPACES_LKM_F_NSPROXY_IPC_NS)) = ns;
+	WRITE_ONCE(*(struct ipc_namespace **)((char *)nsproxy +
+				   samspaces_lkm_layout_off(SAMSPACES_LKM_F_NSPROXY_IPC_NS)), ns);
 }
 
 static inline struct pid_namespace *
 samspaces_lkm_nsproxy_pid_ns_for_children(const struct nsproxy *nsproxy)
 {
-	return *(struct pid_namespace **)((char *)nsproxy +
-					  samspaces_lkm_layout_off(SAMSPACES_LKM_F_NSPROXY_PID_NS_FOR_CHILDREN));
+	return READ_ONCE(*(struct pid_namespace **)((char *)nsproxy +
+					  samspaces_lkm_layout_off(SAMSPACES_LKM_F_NSPROXY_PID_NS_FOR_CHILDREN)));
 }
 
 static inline void samspaces_lkm_nsproxy_set_pid_ns_for_children(
 					struct nsproxy *nsproxy,
 					struct pid_namespace *ns)
 {
-	*(struct pid_namespace **)((char *)nsproxy +
-				   samspaces_lkm_layout_off(SAMSPACES_LKM_F_NSPROXY_PID_NS_FOR_CHILDREN)) = ns;
+	WRITE_ONCE(*(struct pid_namespace **)((char *)nsproxy +
+				   samspaces_lkm_layout_off(SAMSPACES_LKM_F_NSPROXY_PID_NS_FOR_CHILDREN)), ns);
 }
 
 static inline struct uts_namespace *

@@ -98,13 +98,18 @@ static struct kmem_cache *samspaces_lkm_create_pid_cachep(unsigned int level)
 
 	snprintf(name, sizeof(name), "samspaces_lkm_pid_%u", level + 1);
 	mutex_lock(&samspaces_lkm_pid_caches_mutex);
-	if (!*pkc)
-		*pkc = kmem_cache_create(name,
-					 /* struct_size_t() is 6.6 and later */
-					 sizeof(struct pid) +
-						 (level + 1) * sizeof(struct upid),
-					 __alignof__(struct pid),
+	if (!*pkc) {
+		size_t obj_size = samspaces_lkm_layout_off(SAMSPACES_LKM_F_PID_NUMBERS) +
+				  (size_t)(level + 1) *
+					  samspaces_lkm_layout_type_size(SAMSPACES_LKM_T_UPID);
+		size_t min_size = sizeof(struct pid) +
+				  (size_t)(level + 1) * sizeof(struct upid);
+
+		if (obj_size < min_size)
+			obj_size = min_size;
+		*pkc = kmem_cache_create(name, obj_size, __alignof__(struct pid),
 					 SLAB_HWCACHE_ALIGN | SLAB_ACCOUNT, NULL);
+	}
 	mutex_unlock(&samspaces_lkm_pid_caches_mutex);
 
 	return READ_ONCE(*pkc);
@@ -1026,12 +1031,13 @@ void samspaces_lkm_pidns_sysctl_init(void)
 	samspaces_lkm_info("ns_last_pid registered\n");
 }
 
-void samspaces_lkm_pidns_sysctl_exit(void)
+__nocfi noinline void samspaces_lkm_pidns_sysctl_exit(void)
 {
 	if (!samspaces_lkm_pidns_sysctl_header)
 		return;
 
-	unregister_sysctl_table(samspaces_lkm_pidns_sysctl_header);
+	if (samspaces_lkm_ks.unregister_sysctl_table)
+		samspaces_lkm_ks.unregister_sysctl_table(samspaces_lkm_pidns_sysctl_header);
 	samspaces_lkm_pidns_sysctl_header = NULL;
 	samspaces_lkm_sysctl_retire_set(&samspaces_lkm_pidns_sysctl_set);
 	kfree(samspaces_lkm_pidns_sysctl_tbl);
