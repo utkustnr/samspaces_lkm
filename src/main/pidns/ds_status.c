@@ -288,16 +288,23 @@ int samspaces_lkm_status_init(void)
 		samspaces_lkm_status_can_insert = !samspaces_lkm_status_append;
 	}
 
-	ret = ds_hook_install_text(&samspaces_lkm_status_hook, "proc_pid_status",
-				   "samspaces_lkm_status_wrap",
-				   (void **)&samspaces_lkm_status_orig);
-	if (ret) {
-		samspaces_lkm_warn("NSpid emulation: proc_pid_status text route refused (%d), trying kprobe\n",
-			       ret);
+	if (ds_hook_kprobe_only()) {
 		ret = ds_hook_install_kprobe(&samspaces_lkm_status_hook,
 					     "proc_pid_status",
 					     "samspaces_lkm_status_wrap",
 					     (void **)&samspaces_lkm_status_orig);
+	} else {
+		ret = ds_hook_install_text(&samspaces_lkm_status_hook, "proc_pid_status",
+					   "samspaces_lkm_status_wrap",
+					   (void **)&samspaces_lkm_status_orig);
+		if (ret) {
+			samspaces_lkm_warn("NSpid emulation: proc_pid_status text route refused (%d), trying kprobe\n",
+				       ret);
+			ret = ds_hook_install_kprobe(&samspaces_lkm_status_hook,
+						     "proc_pid_status",
+						     "samspaces_lkm_status_wrap",
+						     (void **)&samspaces_lkm_status_orig);
+		}
 	}
 	if (ret) {
 		samspaces_lkm_warn("NSpid emulation skipped, proc_pid_status hook failed (%d)\n",

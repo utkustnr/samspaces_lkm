@@ -287,6 +287,24 @@ static const struct samspaces_lkm_ipc_slot samspaces_lkm_ipc_slots[] = {
 static bool samspaces_lkm_ipc_patched[ARRAY_SIZE(samspaces_lkm_ipc_slots)];
 static bool samspaces_lkm_ipc32_patched[ARRAY_SIZE(samspaces_lkm_ipc_slots)];
 
+#ifdef CONFIG_COMPAT
+/* Y2038 time64 32-bit arm EABI syscalls map directly to the 64-bit entries */
+struct samspaces_lkm_ipc_t64_slot {
+	int nr32;
+	samspaces_lkm_syscall_fn fn;
+	const char *name;
+	bool needs_mqueue;
+};
+
+static const struct samspaces_lkm_ipc_t64_slot samspaces_lkm_ipc_t64_slots[] = {
+	{ 418, samspaces_lkm_thunk_mq_timedsend, "mq_timedsend_time64", true },
+	{ 419, samspaces_lkm_thunk_mq_timedreceive, "mq_timedreceive_time64", true },
+	{ 420, samspaces_lkm_thunk_semtimedop, "semtimedop_time64", false },
+};
+
+static bool samspaces_lkm_ipc32_t64_patched[ARRAY_SIZE(samspaces_lkm_ipc_t64_slots)];
+#endif
+
 static bool samspaces_lkm_skip_sysvipc;
 static bool samspaces_lkm_no_fake_ns;
 
@@ -306,7 +324,7 @@ static int samspaces_lkm_slot_save_cnt;
 static bool samspaces_lkm_table_ro;
 
 #define SAMSPACES_LKM_NI_MAX 512
-#define SAMSPACES_LKM_IPC_KP_MAX (ARRAY_SIZE(samspaces_lkm_ipc_slots) * 2)
+#define SAMSPACES_LKM_IPC_KP_MAX (ARRAY_SIZE(samspaces_lkm_ipc_slots) * 2 + 4)
 
 static struct ds_hook samspaces_lkm_ipc_kp_hooks[SAMSPACES_LKM_IPC_KP_MAX];
 static unsigned long samspaces_lkm_ipc_kp_addrs[SAMSPACES_LKM_IPC_KP_MAX];
@@ -542,6 +560,47 @@ static void samspaces_lkm_slot_patch_ipc_compat(void)
 		}
 #endif
 	}
+
+#ifdef CONFIG_COMPAT
+	for (i = 0; i < ARRAY_SIZE(samspaces_lkm_ipc_t64_slots); i++) {
+		const struct samspaces_lkm_ipc_t64_slot *t =
+			&samspaces_lkm_ipc_t64_slots[i];
+		unsigned long cur = 0;
+
+		if (t->needs_mqueue ?
+			    !samspaces_lkm_mqueue_ready() :
+			    (samspaces_lkm_caps.sysvipc.owner == SAMSPACES_LKM_KERNEL &&
+			     samspaces_lkm_caps.ipc_ns.owner == SAMSPACES_LKM_KERNEL))
+			continue;
+		if (!samspaces_lkm_table_ro && !ds_hook_kprobe_only()) {
+			if (!samspaces_lkm_ipc_attach(samspaces_lkm_compat_sys_call_table,
+						      t->nr32, (unsigned long)t->fn,
+						      NULL, t->name)) {
+				samspaces_lkm_ipc32_t64_patched[i] = true;
+				continue;
+			}
+			samspaces_lkm_table_ro = true;
+		}
+		if (t->nr32 < 0 || t->nr32 >= SAMSPACES_LKM_NI_MAX ||
+		    sc_safe_read(&cur,
+				 &samspaces_lkm_compat_sys_call_table[t->nr32],
+				 sizeof(cur))) {
+			samspaces_lkm_warn("compat ipc %s slot %d: cannot read syscall entry\n",
+					   t->name, t->nr32);
+			continue;
+		}
+		cur = samspaces_lkm_unwrap_stub(cur);
+		WRITE_ONCE(samspaces_lkm_ni_tab32[t->nr32], t->fn);
+		smp_wmb();
+		if (samspaces_lkm_ipc_kprobe_attach(cur, t->name)) {
+			WRITE_ONCE(samspaces_lkm_ni_tab32[t->nr32], NULL);
+			samspaces_lkm_warn("compat ipc %s slot %d: kprobe attach failed\n",
+					   t->name, t->nr32);
+			continue;
+		}
+		samspaces_lkm_ipc32_t64_patched[i] = true;
+	}
+#endif
 
 	samspaces_lkm_info("compat ipc syscalls wired: %d/%zu\n", patched,
 		       ARRAY_SIZE(samspaces_lkm_ipc_slots));
@@ -1765,6 +1824,15 @@ void samspaces_lkm_slot_exit(void)
 			samspaces_lkm_ipc32_patched[i] = false;
 		}
 	}
+#ifdef CONFIG_COMPAT
+	for (i = 0; i < ARRAY_SIZE(samspaces_lkm_ipc_t64_slots); i++) {
+		if (samspaces_lkm_ipc32_t64_patched[i]) {
+			samspaces_lkm_slot_unpatch(samspaces_lkm_compat_sys_call_table,
+						   samspaces_lkm_ipc_t64_slots[i].nr32);
+			samspaces_lkm_ipc32_t64_patched[i] = false;
+		}
+	}
+#endif
 
 	if (samspaces_lkm_kclone_hook.live) {
 		ds_hook_remove(&samspaces_lkm_kclone_hook);

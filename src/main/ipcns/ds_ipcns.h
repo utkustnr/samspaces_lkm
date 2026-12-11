@@ -28,7 +28,14 @@ struct ipc_namespace *samspaces_lkm_ipcns_get_not_zero(struct ipc_namespace *ns)
 void samspaces_lkm_ipcns_put(struct ipc_namespace *ns);
 
 bool samspaces_lkm_ipcns_is_ours(struct ipc_namespace *ns);
-bool samspaces_lkm_ipcns_is_kernel_owned(void);
+
+extern bool samspaces_lkm_ipcns_kernel_owned;
+extern u32 samspaces_lkm_ipcns_ids_stride;
+
+static inline bool samspaces_lkm_ipcns_is_kernel_owned(void)
+{
+	return samspaces_lkm_ipcns_kernel_owned;
+}
 
 struct ipc_namespace *samspaces_lkm_copy_ipcs_wrap(unsigned long flags,
 					       struct user_namespace *user_ns,
@@ -53,8 +60,6 @@ bool samspaces_lkm_ipcns_in_use(struct ipc_namespace *ns);
 struct ipc_namespace *samspaces_lkm_ipcns_current(void);
 struct ipc_namespace *samspaces_lkm_ipcns_task_ns(struct task_struct *task);
 
-u32 samspaces_lkm_ipcns_off(enum samspaces_lkm_field_id id);
-
 /* sem, msg and shm share one array in that order */
 #define SAMSPACES_LKM_IPC_IDS_COUNT	3
 
@@ -62,10 +67,32 @@ u32 samspaces_lkm_ipcns_off(enum samspaces_lkm_field_id id);
  * a namespace the kernel allocated follows the running kernel layout, the
  * module's own follow this build, so members go through here
  */
-void *samspaces_lkm_ipcns_field(struct ipc_namespace *ns,
-			    enum samspaces_lkm_field_id id);
-struct ipc_ids *samspaces_lkm_ipcns_ids(struct ipc_namespace *ns, int which);
-u32 samspaces_lkm_ipcns_ids_size(void);
+static inline u32 samspaces_lkm_ipcns_off(enum samspaces_lkm_field_id id)
+{
+	return samspaces_lkm_ipcns_kernel_owned ?
+		samspaces_lkm_layout_off(id) :
+		samspaces_lkm_layout_build_off(id);
+}
+
+static inline void *samspaces_lkm_ipcns_field(struct ipc_namespace *ns,
+					      enum samspaces_lkm_field_id id)
+{
+	return (char *)ns + samspaces_lkm_ipcns_off(id);
+}
+
+static inline u32 samspaces_lkm_ipcns_ids_size(void)
+{
+	return samspaces_lkm_ipcns_ids_stride;
+}
+
+static inline struct ipc_ids *samspaces_lkm_ipcns_ids(struct ipc_namespace *ns,
+						      int which)
+{
+	void *ids = samspaces_lkm_ipcns_field(ns, SAMSPACES_LKM_F_IPC_NS_IDS);
+
+	return (struct ipc_ids *)((char *)ids +
+				  which * (int)samspaces_lkm_ipcns_ids_stride);
+}
 
 #define samspaces_lkm_ns_int(_ns, _id)                                             \
 	(*(int *)samspaces_lkm_ipcns_field((_ns), (_id)))
@@ -80,7 +107,6 @@ u32 samspaces_lkm_ipcns_ids_size(void);
 #define samspaces_lkm_ns_ptr(_ns, _id, _type)                                      \
 	(*(_type **)samspaces_lkm_ipcns_field((_ns), (_id)))
 
-struct user_namespace;
 struct vfsmount;
 
 static inline struct user_namespace *

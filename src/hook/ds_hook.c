@@ -405,11 +405,18 @@ int ds_hook_install_slot(struct ds_hook *h, void **slot, const void *repl,
 
 	if (!h || !slot || !repl || !sym || !wrap)
 		return -EINVAL;
-	if (ds_hook_kprobe_only())
-		return ds_hook_install_guard(h, sym, wrap,
-					     DS_HOOK_GUARD_CALLER, orig);
 	/* the old value has to be read before the write replaces it */
 	old = READ_ONCE(*(unsigned long *)slot);
+	if (ds_hook_kprobe_only()) {
+		ret = ds_hook_install_guard(h, sym, wrap,
+					    DS_HOOK_GUARD_CALLER, orig);
+		if (ret && old && hk_addr_valid(old))
+			ret = ds_hook_install_kprobe_at(h, sym, old,
+							(void *)repl, NULL,
+							DS_HOOK_GUARD_CALLER,
+							orig);
+		return ret;
+	}
 	memset(h, 0, sizeof(*h));
 	h->name = sym;
 	h->slot = slot;
@@ -437,7 +444,11 @@ int ds_hook_install_slot(struct ds_hook *h, void **slot, const void *repl,
 		     sym, ret, field, hk_va_level(field), hk_va_writable(field),
 		     hk_va_to_pa(field));
 
-	return ds_hook_install_guard(h, sym, wrap, DS_HOOK_GUARD_CALLER, orig);
+	ret = ds_hook_install_guard(h, sym, wrap, DS_HOOK_GUARD_CALLER, orig);
+	if (ret && old && hk_addr_valid(old))
+		ret = ds_hook_install_kprobe_at(h, sym, old, (void *)repl, NULL,
+						DS_HOOK_GUARD_CALLER, orig);
+	return ret;
 }
 
 int ds_hook_install_critical(struct ds_hook *h, const char *sym,

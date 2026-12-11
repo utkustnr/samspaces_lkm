@@ -69,7 +69,8 @@ static struct samspaces_lkm_ipcns_entry samspaces_lkm_ipcns_init_entry;
 static struct ipc_namespace *samspaces_lkm_ipcns_host;
 static struct ipc_namespace *samspaces_lkm_ipcns_orig;
 /* set when the running kernel owns ipc namespaces, see the classification in ds_caps.c */
-static bool samspaces_lkm_ipcns_kernel_owned;
+bool samspaces_lkm_ipcns_kernel_owned;
+u32 samspaces_lkm_ipcns_ids_stride = sizeof(struct ipc_ids);
 
 static struct workqueue_struct *samspaces_lkm_ipcns_wq;
 static struct ds_hook samspaces_lkm_copy_ipcs_hook;
@@ -82,11 +83,6 @@ static void (*samspaces_lkm_put_ipcns_orig)(struct ipc_namespace *ns);
 static const struct proc_ns_operations *samspaces_lkm_ipcns_neutral_ops;
 
 static struct nsproxy *samspaces_lkm_init_nsproxy;
-
-bool samspaces_lkm_ipcns_is_kernel_owned(void)
-{
-	return samspaces_lkm_ipcns_kernel_owned;
-}
 
 static __nocfi noinline void samspaces_lkm_put_ipcns_call(struct ipc_namespace *ns)
 {
@@ -104,43 +100,6 @@ static __nocfi noinline void samspaces_lkm_put_ipcns_call(struct ipc_namespace *
 	}
 	if (samspaces_lkm_ks.put_ipc_ns)
 		samspaces_lkm_ks.put_ipc_ns(ns);
-}
-
-/*
- * offsets follow the allocator: the module's own namespaces carry the build
- * layout, only a namespace the kernel allocated follows the running kernel
- */
-u32 samspaces_lkm_ipcns_off(enum samspaces_lkm_field_id id)
-{
-	if (samspaces_lkm_ipcns_kernel_owned)
-		return samspaces_lkm_layout_off(id);
-
-	return samspaces_lkm_layout_build_off(id);
-}
-
-void *samspaces_lkm_ipcns_field(struct ipc_namespace *ns,
-			    enum samspaces_lkm_field_id id)
-{
-	return (char *)ns + samspaces_lkm_ipcns_off(id);
-}
-
-u32 samspaces_lkm_ipcns_ids_size(void)
-{
-	u32 live;
-
-	if (!samspaces_lkm_ipcns_kernel_owned)
-		return sizeof(struct ipc_ids);
-
-	live = samspaces_lkm_layout_type_size(SAMSPACES_LKM_T_IPC_IDS);
-	/* a stride of zero would alias every index onto the first element */
-	return live ? live : sizeof(struct ipc_ids);
-}
-
-struct ipc_ids *samspaces_lkm_ipcns_ids(struct ipc_namespace *ns, int which)
-{
-	void *ids = samspaces_lkm_ipcns_field(ns, SAMSPACES_LKM_F_IPC_NS_IDS);
-
-	return (void *)((char *)ids + which * (int)samspaces_lkm_ipcns_ids_size());
 }
 
 static void samspaces_lkm_ipcns_trace(const char *where, struct ipc_namespace *ns)
@@ -809,6 +768,12 @@ int samspaces_lkm_ipcns_init(void)
 	 * the kernel's, which keeps its free_ipc_ns() and mq_open() consistent.
 	 */
 	samspaces_lkm_ipcns_kernel_owned = true;
+	{
+		u32 live = samspaces_lkm_layout_type_size(SAMSPACES_LKM_T_IPC_IDS);
+
+		/* a stride of zero would alias every index onto the first element */
+		samspaces_lkm_ipcns_ids_stride = live ? live : sizeof(struct ipc_ids);
+	}
 	samspaces_lkm_ipcns_orig = samspaces_lkm_nsproxy_ipc_ns(samspaces_lkm_init_nsproxy);
 	samspaces_lkm_ipcns_host = samspaces_lkm_ipcns_orig;
 	/*
