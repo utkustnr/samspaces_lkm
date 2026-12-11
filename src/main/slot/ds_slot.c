@@ -39,6 +39,9 @@
 struct samspaces_lkm_clone_ctx;
 __nocfi noinline int samspaces_lkm_clone_ctx_enter(unsigned long flags, struct samspaces_lkm_clone_ctx *ctx);
 __nocfi noinline void samspaces_lkm_clone_ctx_leave(struct samspaces_lkm_clone_ctx *ctx);
+SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_free_nsproxy_wrap(struct nsproxy *ns);
+SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_exit_ns_wrap(struct task_struct *p);
+SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_do_exit_wrap(long code);
 SAMSPACES_LKM_ENTRY __nocfi noinline struct nsproxy *samspaces_lkm_cnn_wrap(unsigned long flags, struct task_struct *tsk, struct user_namespace *user_ns, struct fs_struct *fs);
 SAMSPACES_LKM_ENTRY __nocfi noinline int samspaces_lkm_cn_wrap(unsigned long flags, struct task_struct *tsk);
 
@@ -695,12 +698,13 @@ static int (*samspaces_lkm_check_unshare_flags_fn)(unsigned long flags);
 /*
  * the kernel's nsproxy copy and put paths hand the ipc pointer over without a
  * reference and its put is a stub, so the module keeps one reference per nsproxy
- * and drops it when the last holder goes
+ * and drops it when free_nsproxy() tears the last holder down (covering task
+ * switch, task exit, and failed setns atomically without TOCTOU races)
  */
-static struct ds_hook samspaces_lkm_switch_hook;
+static struct ds_hook samspaces_lkm_free_nsp_hook;
 static struct ds_hook samspaces_lkm_exit_ns_hook;
 static struct ds_hook samspaces_lkm_do_exit_hook;
-static void (*samspaces_lkm_switch_orig)(struct task_struct *p, struct nsproxy *new);
+static void (*samspaces_lkm_free_nsp_orig)(struct nsproxy *ns);
 static void (*samspaces_lkm_exit_ns_orig)(struct task_struct *p);
 static void (*samspaces_lkm_do_exit_orig)(long code);
 
@@ -738,52 +742,26 @@ static bool samspaces_lkm_nsproxy_last(struct nsproxy *nsp)
 #endif
 }
 
-static __nocfi noinline void samspaces_lkm_nsproxy_switch_run(struct task_struct *p,
-							 struct nsproxy *new,
-							 void (*fn)(struct task_struct *,
-								    struct nsproxy *))
+SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_free_nsproxy_wrap(struct nsproxy *ns)
 {
-	struct nsproxy *old = samspaces_lkm_task_nsproxy(p);
 	struct ipc_namespace *ipc = NULL;
-	bool last = samspaces_lkm_nsproxy_last(old);
 
-	if (last)
-		ipc = samspaces_lkm_nsproxy_ipc_ns(old);
-	fn(p, new);
-	if (last)
-		samspaces_lkm_nsproxy_drop(ipc);
-}
-
-SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_switch_wrap(struct task_struct *p,
-						  struct nsproxy *new)
-{
-	samspaces_lkm_nsproxy_switch_run(
-		p, new,
-		ds_hook_call_orig(&samspaces_lkm_switch_hook, samspaces_lkm_switch_orig));
-	ds_hook_leave(&samspaces_lkm_switch_hook);
+	if (ns) {
+		ipc = samspaces_lkm_nsproxy_ipc_ns(ns);
+		if (!ipc || !samspaces_lkm_ipcns_is_ours(ipc))
+			ipc = NULL;
+	}
+	ds_hook_call_orig(&samspaces_lkm_free_nsp_hook, samspaces_lkm_free_nsp_orig)(ns);
+	ds_hook_leave(&samspaces_lkm_free_nsp_hook);
+	if (ipc)
+		samspaces_lkm_ipcns_put(ipc);
 }
 
 SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_exit_ns_wrap(struct task_struct *p)
 {
-	struct nsproxy *old;
-	struct ipc_namespace *ipc = NULL;
-	bool last;
-
 	samspaces_lkm_pidns_exit_cleanup(p);
-	old = samspaces_lkm_task_nsproxy(p);
-	last = samspaces_lkm_nsproxy_last(old);
-	if (last) {
-		ipc = samspaces_lkm_nsproxy_ipc_ns(old);
-		if (ipc && samspaces_lkm_ipcns_is_ours(ipc))
-			/* prevent switch_task_namespaces(p, NULL) inside exit from double-dropping */
-			samspaces_lkm_nsproxy_set_ipc_ns(old, NULL);
-		else
-			ipc = NULL;
-	}
 	ds_hook_call_orig(&samspaces_lkm_exit_ns_hook, samspaces_lkm_exit_ns_orig)(p);
 	ds_hook_leave(&samspaces_lkm_exit_ns_hook);
-	if (ipc)
-		samspaces_lkm_ipcns_put(ipc);
 }
 
 /*
@@ -799,30 +777,24 @@ SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_do_exit_wrap(long code)
 	ds_hook_leave(&samspaces_lkm_do_exit_hook);
 }
 
-/* our own code switches nsproxy too, and has to release what the hook would */
 static void samspaces_lkm_nsproxy_switch(struct task_struct *p, struct nsproxy *new)
 {
-	void (*fn)(struct task_struct *, struct nsproxy *) =
-		READ_ONCE(samspaces_lkm_switch_orig);
-
-	if (!fn)
-		fn = samspaces_lkm_ks.switch_task_namespaces;
-	if (!fn)
-		return;
-	ds_hook_enter(&samspaces_lkm_switch_hook);
-	samspaces_lkm_nsproxy_switch_run(p, new, fn);
-	ds_hook_leave(&samspaces_lkm_switch_hook);
+	if (samspaces_lkm_ks.switch_task_namespaces)
+		samspaces_lkm_ks.switch_task_namespaces(p, new);
 }
 
 static int samspaces_lkm_nsproxy_release_hooks_install(void)
 {
 	int ret;
 
-	ret = ds_hook_install_guard(&samspaces_lkm_switch_hook,
-				    "switch_task_namespaces",
-				    "samspaces_lkm_switch_wrap",
-				    DS_HOOK_GUARD_CALLER,
-				    (void **)&samspaces_lkm_switch_orig);
+	/*
+	 * Task guard (not caller guard) so a compiler tail-call from
+	 * switch_task_namespaces() -> free_nsproxy() triggered by our own
+	 * module still fires the hook instead of matching LR in THIS_MODULE.
+	 */
+	ret = ds_hook_install(&samspaces_lkm_free_nsp_hook, "free_nsproxy",
+			      "samspaces_lkm_free_nsproxy_wrap",
+			      (void **)&samspaces_lkm_free_nsp_orig);
 	if (ret)
 		return ret;
 
@@ -832,8 +804,8 @@ static int samspaces_lkm_nsproxy_release_hooks_install(void)
 				    DS_HOOK_GUARD_CALLER,
 				    (void **)&samspaces_lkm_exit_ns_orig);
 	if (ret) {
-		ds_hook_remove(&samspaces_lkm_switch_hook);
-		samspaces_lkm_switch_orig = NULL;
+		ds_hook_remove(&samspaces_lkm_free_nsp_hook);
+		samspaces_lkm_free_nsp_orig = NULL;
 		return ret;
 	}
 
@@ -1808,9 +1780,9 @@ void samspaces_lkm_slot_exit(void)
 		ds_hook_remove(&samspaces_lkm_exit_ns_hook);
 		samspaces_lkm_exit_ns_orig = NULL;
 	}
-	if (samspaces_lkm_switch_hook.live) {
-		ds_hook_remove(&samspaces_lkm_switch_hook);
-		samspaces_lkm_switch_orig = NULL;
+	if (samspaces_lkm_free_nsp_hook.live) {
+		ds_hook_remove(&samspaces_lkm_free_nsp_hook);
+		samspaces_lkm_free_nsp_orig = NULL;
 	}
 	samspaces_lkm_table_ro = false;
 	sc_exit();

@@ -69,6 +69,7 @@ static const char *const samspaces_lkm_probe_syms[] = {
 	"unshare_nsproxy_namespaces",
 	"check_unshare_flags",
 	"switch_task_namespaces",
+	"free_nsproxy",
 };
 
 static void samspaces_lkm_probe_symbols(void)
