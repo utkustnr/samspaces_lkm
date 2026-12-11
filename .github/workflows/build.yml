@@ -7,6 +7,8 @@ on:
       - 'Makefile'
       - 'mk/**'
       - 'deps.lst'
+      - '.sdk-version'
+      - 'webui/**'
       - 'scripts/fetch-deps.sh'
       - '.github/workflows/build.yml'
   workflow_dispatch:
@@ -46,10 +48,14 @@ jobs:
 
       - name: Zero warning gate
         run: |
-          if grep -nE "error:|warning:" build.log; then
+          if grep -niE "error:|warning:" build.log; then
             echo "build log is not clean"
             exit 1
           fi
+          test -f "out/${{ matrix.target.kmi }}/samspaces_lkm.ko"
+          case "${{ matrix.target.kmi }}" in
+            *-6.6|*-6.12) test -f "out/${{ matrix.target.kmi }}/samspaces_devtmpfs.ko" ;;
+          esac
 
       - uses: actions/upload-artifact@v4
         with:
@@ -57,4 +63,16 @@ jobs:
           path: |
             out/${{ matrix.target.kmi }}/samspaces_lkm.ko
             out/${{ matrix.target.kmi }}/samspaces_devtmpfs.ko
-          if-no-files-found: warn
+          if-no-files-found: error
+
+  build-webui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build webui
+        run: |
+          npm --prefix webui ci
+          npm --prefix webui run build

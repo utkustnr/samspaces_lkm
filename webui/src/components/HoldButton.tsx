@@ -69,6 +69,12 @@ export function HoldButton({
     }
   };
 
+  useEffect(() => {
+    if (disabled || busy || done) {
+      cancelHold(false);
+    }
+  }, [disabled, busy, done]);
+
   const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (disabled || busy || done) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;

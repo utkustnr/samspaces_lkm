@@ -22,7 +22,7 @@ detect_kmi() {
     local release ver tag
     release=$(uname -r)
     ver=$(printf '%s' "$release" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
-    tag=$(printf '%s' "$release" | sed -n 's/.*\(android[0-9][0-9]*\).*/\1/p')
+    tag=$(printf '%s' "$release" | sed -n 's/^[0-9][0-9]*\.[0-9][0-9]*[^-]*-\(android[0-9][0-9]*\).*/\1/p')
     [ -n "$ver" ] && [ -n "$tag" ] && echo "$tag-$ver"
 }
 
@@ -40,7 +40,7 @@ unpack_build() {
     local d count=0 kmis=""
 
     mkdir -p "$MODPATH/bin"
-    if [ -n "$kmi" ]; then
+    if [ -n "$kmi" ] && unzip -l "$ZIPFILE" "bin/$kmi/*" >/dev/null 2>&1; then
         unzip -o "$ZIPFILE" "bin/$kmi/*" -d "$MODPATH" >&2 || abort "! unpack $kmi failed"
         [ -d "$MODPATH/bin/$kmi" ] || abort "! no build for $kmi"
         return 0

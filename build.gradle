@@ -98,8 +98,12 @@ tasks.register('packageModule', Zip) {
         }
     }
     doFirst {
-        if (!collectKmis()) {
-            throw new GradleException('no .ko artifacts found under out/')
+        def kmis = collectKmis()
+        if (!kmis || !kmis.any { new File(outDir.asFile, "${it}/samspaces_lkm.ko").isFile() }) {
+            throw new GradleException('no samspaces_lkm.ko artifacts found under out/')
+        }
+        if (resolveWebuiDir() == null) {
+            throw new GradleException('webui/dist missing; build webui first')
         }
     }
 }

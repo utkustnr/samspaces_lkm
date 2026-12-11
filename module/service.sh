@@ -75,7 +75,14 @@ active_conf() {
 }
 
 conf_get() {
-    sed -n "s/^$1=//p" "$2" 2>/dev/null | tail -n 1
+    local key=$1 file=$2 line val=""
+    [ -f "$file" ] || return 0
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            "$key="*) val=${line#"$key="} ;;
+        esac
+    done < "$file"
+    printf '%s\n' "$val" | tr -d '\r'
 }
 
 is_loaded() {
@@ -87,6 +94,14 @@ find_ko() {
     local kmi=${2:-}
     local release ver tag
 
+    case "$mod" in
+        samspaces_lkm|samspaces_devtmpfs) ;;
+        *) return 1 ;;
+    esac
+    case "$kmi" in
+        ''|*[!A-Za-z0-9._-]*|*..*) kmi="" ;;
+    esac
+
     if [ -n "$kmi" ] && [ -f "$MODDIR/bin/$kmi/$mod.ko" ]; then
         printf '%s\n' "$MODDIR/bin/$kmi/$mod.ko"
         return 0
@@ -94,7 +109,7 @@ find_ko() {
 
     release=$(uname -r)
     ver=$(printf '%s' "$release" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
-    tag=$(printf '%s' "$release" | sed -n 's/.*\(android[0-9][0-9]*\).*/\1/p')
+    tag=$(printf '%s' "$release" | sed -n 's/^[0-9][0-9]*\.[0-9][0-9]*[^-]*-\(android[0-9][0-9]*\).*/\1/p')
     if [ -n "$tag" ] && [ -n "$ver" ] && [ -f "$MODDIR/bin/$tag-$ver/$mod.ko" ]; then
         printf '%s\n' "$MODDIR/bin/$tag-$ver/$mod.ko"
         return 0
@@ -132,12 +147,20 @@ find_ko() {
 install_with_conf() {
     local cfg=$1
     local mode=$2
-    local m ko cfg_kmi params out rc
+    local m ko cfg_kmi params safe_params tok out rc
     local loaded=0
     local skipped=0
 
     cfg_kmi=$(conf_get kmi "$cfg")
+    set -f
     for m in $(conf_get modules "$cfg"); do
+        case "$m" in
+            samspaces_lkm|samspaces_devtmpfs) ;;
+            *)
+                log "[$mode] skip unknown module $m"
+                continue
+                ;;
+        esac
         if is_loaded "$m"; then
             log "[$mode] skip $m already loaded"
             skipped=$((skipped + 1))
@@ -148,9 +171,12 @@ install_with_conf() {
             skipped=$((skipped + 1))
             continue
         fi
+        set +f
         ko=$(find_ko "$m" "$cfg_kmi")
         rc=$?
+        set -f
         if [ "$rc" -eq 2 ]; then
+            set +f
             log "[$mode] kmi not selected for multi-KMI package"
             printf 'select kmi in webui first\n' >&2
             return 1
@@ -160,18 +186,31 @@ install_with_conf() {
                 log "[$mode] skip optional $m.ko absent"
                 continue
             fi
+            set +f
             log "[$mode] missing $m.ko"
             printf 'missing %s.ko\n' "$m" >&2
             return 1
         fi
         params=$(conf_get "$m" "$cfg")
-        out=$(insmod "$ko" $params 2>&1)
+        safe_params=""
+        for tok in $params; do
+            case "$tok" in
+                -*) continue ;;
+                *[!A-Za-z0-9_=.,:/+-]*) continue ;;
+                *=*) safe_params="${safe_params:+$safe_params }$tok" ;;
+            esac
+        done
+        out=$(insmod "$ko" $safe_params 2>&1)
         rc=$?
-        log "[$mode] insmod $m (${ko##*/bin/}) params=[$params] rc=$rc${out:+ out=$out}"
+        log "[$mode] insmod $m (${ko##*/bin/}) params=[$safe_params] rc=$rc${out:+ out=$out}"
         [ -n "$out" ] && printf '%s\n' "$out"
-        [ "$rc" -eq 0 ] || return "$rc"
+        if [ "$rc" -ne 0 ]; then
+            set +f
+            return "$rc"
+        fi
         loaded=$((loaded + 1))
     done
+    set +f
 
     if [ "$mode" = "manual" ] && [ "$loaded" -eq 0 ] && [ "$skipped" -gt 0 ]; then
         printf 'already loaded\n'
@@ -211,12 +250,24 @@ cmd_boot() {
     sync
     install_with_conf "$cfg" boot
     rc=$?
-    rm -f "$MARK"
-    sync
 
     if [ "$rc" -eq 0 ]; then
         log "[boot] loaded $(conf_get modules "$cfg")"
+        # keep boot-loop marker until Android finishes booting cleanly
+        (
+            i=0
+            while [ "$i" -lt 90 ]; do
+                [ "$(getprop sys.boot_completed 2>/dev/null)" = "1" ] && break
+                sleep 2
+                i=$((i + 1))
+            done
+            sleep 15
+            rm -f "$MARK"
+            sync
+        ) >/dev/null 2>&1 &
     else
+        rm -f "$MARK"
+        sync
         log "[boot] install failed rc=$rc"
     fi
     return "$rc"

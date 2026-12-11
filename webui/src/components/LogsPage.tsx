@@ -27,11 +27,11 @@ interface LogsPageProps {
 function logLevel(line: string): 'err' | 'warn' | 'ok' | 'info' {
   if (/\[E\]/.test(line)) return 'err';
   if (/\[W\]/.test(line)) return 'warn';
-  if (/\[[ID]\]/.test(line)) {
-    return /ready|loaded|installed|patched/i.test(line) ? 'ok' : 'info';
-  }
-  if (/\b(fail|failed|error|panic|refused|blocked|fatal|oops)\b|BUG:/i.test(line)) return 'err';
+  if (/\b(fail|failed|error|panic|refused|blocked|fatal|oops)\b|BUG:|NOT installed|rc=[1-9]/i.test(line)) return 'err';
   if (/\b(warn|warning)\b|WARNING:/i.test(line)) return 'warn';
+  if (/\[[ID]\]/.test(line)) {
+    return /\b(ready|loaded|installed|patched)\b/i.test(line) ? 'ok' : 'info';
+  }
   if (/\b(ready|loaded|installed|patched)\b/i.test(line)) return 'ok';
   return 'info';
 }

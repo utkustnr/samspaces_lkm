@@ -232,8 +232,13 @@ export function parseStatusOutput(rawText: string): StatusSnapshot {
   const devtmpfsLine = (sections.devtmpfs_status || [])
     .map((l) => l.trim())
     .find((l) => /^devtmpfs\s+/.test(l));
-  const devtmpfsMatch = devtmpfsLine?.match(/^devtmpfs\s+\S+\s+(.*)$/);
-  const devtmpfsStatus = devtmpfsMatch ? devtmpfsMatch[1].trim() : '';
+  const devtmpfsMatch = devtmpfsLine?.match(/^devtmpfs\s+(\S+)\s+(.*)$/);
+  const devtmpfsState = devtmpfsMatch ? devtmpfsMatch[1].trim() : '';
+  const devtmpfsDetail = devtmpfsMatch ? devtmpfsMatch[2].trim() : '';
+  const devtmpfsStatus =
+    devtmpfsState && devtmpfsState !== 'ready'
+      ? `${devtmpfsState}${devtmpfsDetail ? ` (${devtmpfsDetail})` : ''}`
+      : devtmpfsDetail;
   const defMods = ['samspaces_lkm'];
   if (hasDevtmpfsKo) defMods.push('samspaces_devtmpfs');
   const defaultConfig = `modules=${defMods.join(' ')}`;

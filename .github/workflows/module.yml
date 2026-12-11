@@ -41,10 +41,14 @@ jobs:
 
       - name: Zero warning gate
         run: |
-          if grep -nE "error:|warning:" build.log; then
+          if grep -niE "error:|warning:" build.log; then
             echo "build log is not clean"
             exit 1
           fi
+          test -f "out/${{ matrix.target.kmi }}/samspaces_lkm.ko"
+          case "${{ matrix.target.kmi }}" in
+            *-6.6|*-6.12) test -f "out/${{ matrix.target.kmi }}/samspaces_devtmpfs.ko" ;;
+          esac
 
       - uses: actions/upload-artifact@v4
         with:
@@ -52,11 +56,11 @@ jobs:
           path: |
             out/${{ matrix.target.kmi }}/samspaces_lkm.ko
             out/${{ matrix.target.kmi }}/samspaces_devtmpfs.ko
-          if-no-files-found: warn
+          if-no-files-found: ignore
 
   package:
     needs: build
-    if: always() && needs.build.result != 'cancelled'
+    if: needs.build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -113,7 +117,7 @@ jobs:
           else
             ver=$(sed -n 's/^version=//p' module/module.prop | head -n 1 | tr -d '\r')
           fi
-          gradle --no-daemon packageModule $args
+          gradle --no-daemon packageModule ${args:+"$args"}
           ls -lh build/dist
           echo "zip=build/dist/SamSpaces-${ver}.zip" >> "$GITHUB_OUTPUT"
 

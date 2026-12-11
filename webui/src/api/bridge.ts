@@ -75,7 +75,14 @@ function execRoot(cmd: string): Promise<{ code: number; stdout: string; stderr: 
       return;
     }
     const cbName = `__samspaces_cb_${++cbSeq}`;
+    const timer = window.setTimeout(() => {
+      if (window[cbName]) {
+        delete window[cbName];
+        reject(new Error('root command timed out'));
+      }
+    }, 30000);
     window[cbName] = (code: unknown, stdout: unknown, stderr: unknown) => {
+      window.clearTimeout(timer);
       delete window[cbName];
       resolve({
         code: Number(code),
@@ -86,6 +93,7 @@ function execRoot(cmd: string): Promise<{ code: number; stdout: string; stderr: 
     try {
       ksu.exec(cmd, '{}', cbName);
     } catch (err) {
+      window.clearTimeout(timer);
       delete window[cbName];
       reject(err);
     }
@@ -128,7 +136,7 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     'if [ -f "$DATA/config.conf" ]; then CFG="$DATA/config.conf"; elif [ -f "$MODDIR/config.conf" ]; then CFG="$MODDIR/config.conf"; fi',
     'REL=$(uname -r)',
     'VER=$(printf "%s" "$REL" | sed -n "s/^\\([0-9][0-9]*\\.[0-9][0-9]*\\).*/\\1/p")',
-    'TAG=$(printf "%s" "$REL" | sed -n "s/.*\\(android[0-9][0-9]*\\).*/\\1/p")',
+    'TAG=$(printf "%s" "$REL" | sed -n "s/^[0-9][0-9]*\\.[0-9][0-9]*[^-]*-\\(android[0-9][0-9]*\\).*/\\1/p")',
     'KMI=""; [ -n "$VER" ] && [ -n "$TAG" ] && KMI="$TAG-$VER"',
     '[ -f "$DATA/auto" ] && AUTO=1 || AUTO=0',
     '[ -f "$DATA/blocked" ] && BLOCKED=1 || BLOCKED=0',
@@ -152,11 +160,11 @@ export async function fetchStatus(): Promise<StatusSnapshot> {
     'echo "###SAMSPACES:modules###"',
     'grep -E "^samspaces_(lkm|devtmpfs) " /proc/modules 2>/dev/null || true',
     'echo "###SAMSPACES:config###"',
-    '[ -n "$CFG" ] && [ -f "$CFG" ] && cat "$CFG"',
+    '[ -n "$CFG" ] && [ -f "$CFG" ] && { cat "$CFG"; printf "\\n"; }',
     'echo "###SAMSPACES:params_samspaces_lkm###"',
     'for p in /sys/module/samspaces_lkm/parameters/*; do [ -r "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
     'echo "###SAMSPACES:params_samspaces_devtmpfs###"',
-    'for p in /sys/module/samspaces_devtmpfs/parameters/*; do [ -r "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
+    'for p in /sys/module/samspaces_devtmpfs/parameters/*; do [ "${p##*/}" = "release" ] && continue; [ -r "$p" ] && printf "%s=%s\\n" "${p##*/}" "$(cat "$p" 2>/dev/null)"; done',
     'echo "###SAMSPACES:devtmpfs_status###"',
     '[ -r /proc/samspaces_devtmpfs/status ] && cat /proc/samspaces_devtmpfs/status 2>/dev/null || true',
     'echo "###SAMSPACES:features###"',
@@ -172,7 +180,7 @@ export async function setAutoBoot(enable: boolean): Promise<void> {
     return;
   }
   const op = enable
-    ? 'mkdir -p "$DATA" && : > "$DATA/auto" || exit 1'
+    ? 'mkdir -p "$DATA" && rm -f "$DATA/insmod" && : > "$DATA/auto" || exit 1'
     : 'rm -f "$DATA/auto" || exit 1';
   const msg = enable ? '[ctl] auto enabled' : '[ctl] auto disabled';
   await runRootShell([op, appendLogShell(msg)].join('\n'));
@@ -199,7 +207,7 @@ export async function saveConfigText(configText: string): Promise<void> {
       'mkdir -p "$DATA"',
       'TMP="$DATA/config.conf.tmp.$$"',
       `printf '%s\\n' ${quoted} > "$TMP"`,
-      'grep -q "^modules=" "$TMP" 2>/dev/null || { rm -f "$TMP"; echo "invalid config missing modules" >&2; exit 1; }',
+      'grep -q "^modules=[^[:space:]]" "$TMP" 2>/dev/null || { rm -f "$TMP"; echo "invalid config missing modules" >&2; exit 1; }',
       'chmod 0644 "$TMP" && mv -f "$TMP" "$DATA/config.conf" || { rm -f "$TMP"; exit 1; }',
       appendLogShell('[ctl] config saved')
     ].join('\n')
@@ -219,7 +227,7 @@ export async function installModules(overrideConfigText?: string): Promise<void>
   await runRootShell(
     [
       'mkdir -p "$DATA"',
-      'TMP="$DATA/.webui_tmp.conf"',
+      'TMP="$DATA/.webui_tmp.conf.$$"',
       `printf '%s\\n' ${quoted} > "$TMP"`,
       'sh "$MODDIR/service.sh" install "$TMP"',
       'rc=$?',

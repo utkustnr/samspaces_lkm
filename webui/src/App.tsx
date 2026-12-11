@@ -219,7 +219,10 @@ export function App() {
     const extraFor = (mod: 'samspaces_lkm' | 'samspaces_devtmpfs') =>
       extraParams
         .filter((p) => p.mod === mod)
-        .map((p) => ({ k: p.key.trim().replace(/\s+/g, ''), v: p.val.trim() }))
+        .map((p) => ({
+          k: p.key.trim().replace(/[^a-zA-Z0-9_]/g, ''),
+          v: p.val.trim().replace(/[^a-zA-Z0-9_.,:/+-]/g, '')
+        }))
         .filter((p) => p.k !== '' && p.v !== '')
         .map((p) => `${p.k}=${p.v}`)
         .join(' ');
@@ -394,10 +397,24 @@ export function App() {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
+        showToast(dict.toasts.copied);
+        return;
       }
-      showToast(dict.toasts.copied);
     } catch {
-      showToast(dict.toasts.copied);
+      // fall through to textarea copy fallback
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(ok ? dict.toasts.copied : 'Copy failed');
+    } catch {
+      showToast('Copy failed');
     }
   };
 
