@@ -541,8 +541,6 @@ static void mqueue_free_inode(struct inode *inode)
 	kmem_cache_free(mqueue_inode_cachep, MQUEUE_I(inode));
 }
 
-static __nocfi noinline void remove_notification(struct mqueue_inode_info *info);
-
 static void mqueue_evict_inode(struct inode *inode)
 {
 	struct mqueue_inode_info *info;

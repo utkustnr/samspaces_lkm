@@ -426,7 +426,7 @@ static struct ns_common *samspaces_lkm_pidns_get_active(struct task_struct *task
 
 	if (!ns)
 		return NULL;
-	if (!samspaces_lkm_pidns_is_ours(ns))
+	if (ns == &init_pid_ns)
 		return samspaces_lkm_ns_ops_host_pid_ns();
 	return samspaces_lkm_pidns_ns(ns);
 }
@@ -443,7 +443,7 @@ static struct ns_common *samspaces_lkm_pidns_get_for_children(struct task_struct
 
 	if (!ns)
 		return NULL;
-	if (!samspaces_lkm_pidns_is_ours(ns))
+	if (ns == &init_pid_ns)
 		return samspaces_lkm_ns_ops_host_pid_ns();
 
 	/*
@@ -517,7 +517,7 @@ static struct ns_common *samspaces_lkm_pidns_get_parent(struct ns_common *ns)
 	pid_ns = samspaces_lkm_pidns_get(pid_ns);
 	if (!pid_ns)
 		return ERR_PTR(-ENOMEM);
-	if (!samspaces_lkm_pidns_is_ours(pid_ns)) {
+	if (pid_ns == &init_pid_ns) {
 		struct ns_common *host = samspaces_lkm_ns_ops_host_pid_ns();
 
 		return host ? host : ERR_PTR(-ENOENT);

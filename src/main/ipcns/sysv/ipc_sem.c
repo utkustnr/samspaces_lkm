@@ -2453,7 +2453,14 @@ void samspaces_lkm_exit_sem_impl(struct task_struct *tsk, struct ipc_namespace *
 					semaphore->semval = 0;
 				if (semaphore->semval > SEMVMX)
 					semaphore->semval = SEMVMX;
-				ipc_update_pid(&semaphore->sempid, task_tgid(tsk));
+				{
+					struct pid *tgid = task_tgid(tsk);
+
+					if (tgid && !refcount_inc_not_zero(&tgid->count))
+						tgid = NULL;
+					ipc_update_pid(&semaphore->sempid, tgid);
+					put_pid(tgid);
+				}
 			}
 		}
 		/* maybe some queued-up processes were waiting for this */

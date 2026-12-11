@@ -66,9 +66,13 @@ samspaces_lkm-y := src/main/core/main.o src/main/core/ds_features.o \
 
 ccflags-y += -std=gnu11
 # emit BTI landing pads on non-BTI KDIRs (5.10/5.15) while preserving
-# Kbuild's -mbranch-protection=pac-ret+bti on 6.1-6.18 GKI KDIRs
+# Kbuild's pac-ret when CONFIG_ARM64_PTR_AUTH_KERNEL=y
 ifeq ($(shell grep -q '^CONFIG_ARM64_BTI_KERNEL=y$$' $(KDIR)/include/config/auto.conf $(KDIR)/.config 2>/dev/null && echo y),)
+ifeq ($(shell grep -q '^CONFIG_ARM64_PTR_AUTH_KERNEL=y$$' $(KDIR)/include/config/auto.conf $(KDIR)/.config 2>/dev/null && echo y),y)
+ccflags-y += -mbranch-protection=pac-ret+bti
+else
 ccflags-y += -mbranch-protection=bti
+endif
 endif
 ccflags-y += -Wno-declaration-after-statement
 # dead static hk_build_jump in HooKern

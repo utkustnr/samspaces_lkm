@@ -41,6 +41,7 @@ static struct ctl_table_header *(*samspaces_lkm_register_sysctl_table_fn)(
 static int (*samspaces_lkm_in_egroup_p_fn)(kgid_t grp);
 
 static bool samspaces_lkm_ipc_sysctls_ready;
+static bool samspaces_lkm_ipc_host_sysctls_up;
 
 /*
  * 6.1 gave an ipc namespace its own ctl_table_set, so a fake namespace needs
@@ -528,7 +529,7 @@ void samspaces_lkm_ipc_sysctls_retire(struct ipc_namespace *ns)
 
 bool samspaces_lkm_ipc_sysctls_ok(void)
 {
-	return samspaces_lkm_ipc_sysctls_ready;
+	return samspaces_lkm_ipc_sysctls_ready && samspaces_lkm_ipc_host_sysctls_up;
 }
 
 
@@ -599,6 +600,7 @@ int samspaces_lkm_ipc_sysctls_init(void)
 			samspaces_lkm_warn("host ipc sysctls registration failed - falling back to SYSVIPC_SYSCTL=n equivalent\n");
 			return 0;
 		}
+		samspaces_lkm_ipc_host_sysctls_up = true;
 	}
 
 	return 0;
@@ -609,6 +611,9 @@ void samspaces_lkm_ipc_sysctls_exit(void)
 	if (!samspaces_lkm_ipc_sysctls_ready)
 		return;
 
-	samspaces_lkm_ipc_sysctls_host_teardown();
+	if (samspaces_lkm_ipc_host_sysctls_up) {
+		samspaces_lkm_ipc_sysctls_host_teardown();
+		samspaces_lkm_ipc_host_sysctls_up = false;
+	}
 	samspaces_lkm_ipc_sysctls_ready = false;
 }

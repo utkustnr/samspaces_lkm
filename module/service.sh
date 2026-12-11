@@ -264,7 +264,7 @@ cmd_boot() {
             sleep 15
             rm -f "$MARK"
             sync
-        ) >/dev/null 2>&1 &
+        ) </dev/null >/dev/null 2>&1 &
     else
         rm -f "$MARK"
         sync
