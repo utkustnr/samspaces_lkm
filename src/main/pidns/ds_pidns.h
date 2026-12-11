@@ -39,12 +39,16 @@ void samspaces_lkm_pidns_stop_reaper(void);
 void samspaces_lkm_pidns_exit(void);
 void samspaces_lkm_pidns_exit_cleanup(struct task_struct *task);
 
-struct pid_namespace *samspaces_lkm_pidns_create(struct pid_namespace *parent);
+struct user_namespace;
+
+struct pid_namespace *samspaces_lkm_pidns_create(struct pid_namespace *parent,
+						 struct user_namespace *user_ns);
 
 struct pid_namespace *samspaces_lkm_pidns_create_for_current(void);
 
 struct pid_namespace *samspaces_lkm_pidns_get(struct pid_namespace *ns);
 void samspaces_lkm_pidns_put(struct pid_namespace *ns);
+void samspaces_lkm_pidns_destroy_unused(struct pid_namespace *ns);
 
 bool samspaces_lkm_pidns_is_ours(struct pid_namespace *ns);
 

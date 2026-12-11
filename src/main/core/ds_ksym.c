@@ -44,18 +44,26 @@ struct user_namespace *samspaces_lkm_get_user_ns(struct user_namespace *ns)
 #endif
 }
 
-struct user_namespace *samspaces_lkm_current_user_ns(void)
+struct user_namespace *samspaces_lkm_task_user_ns(const struct task_struct *task)
 {
 #ifdef CONFIG_USER_NS
-	const struct cred *cred = samspaces_lkm_task_cred(current);
+	const struct cred *cred = samspaces_lkm_task_cred(task);
 
+	if (!cred)
+		return samspaces_lkm_ks.init_user_ns;
 	if (samspaces_lkm_layout_ok(SAMSPACES_LKM_F_CRED_USER_NS))
 		return READ_ONCE(*(struct user_namespace **)((const char *)cred +
 			samspaces_lkm_layout_off(SAMSPACES_LKM_F_CRED_USER_NS)));
 	return cred->user_ns;
 #else
+	(void)task;
 	return samspaces_lkm_ks.init_user_ns;
 #endif
+}
+
+struct user_namespace *samspaces_lkm_current_user_ns(void)
+{
+	return samspaces_lkm_task_user_ns(current);
 }
 
 __nocfi noinline int samspaces_lkm_ksym_init(void)

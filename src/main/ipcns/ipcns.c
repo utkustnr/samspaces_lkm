@@ -340,7 +340,8 @@ samspaces_lkm_put_ipcns_wrap(struct ipc_namespace *ns)
 	samspaces_lkm_ipcns_check_retire(ns);
 }
 
-__nocfi noinline struct ipc_namespace *samspaces_lkm_ipcns_create(void)
+__nocfi noinline struct ipc_namespace *
+samspaces_lkm_ipcns_create(struct user_namespace *user_ns)
 {
 	struct samspaces_lkm_ipcns_entry *e;
 	struct ipc_namespace *ns;
@@ -349,6 +350,8 @@ __nocfi noinline struct ipc_namespace *samspaces_lkm_ipcns_create(void)
 	// kernel creates via copy_ipcs hook
 	if (samspaces_lkm_ipcns_kernel_owned)
 		return ERR_PTR(-EOPNOTSUPP);
+	if (!user_ns)
+		user_ns = samspaces_lkm_current_user_ns();
 
 	ns = kzalloc(sizeof(*ns), GFP_KERNEL_ACCOUNT);
 	if (!ns)
@@ -361,7 +364,7 @@ __nocfi noinline struct ipc_namespace *samspaces_lkm_ipcns_create(void)
 	samspaces_lkm_ns_set_ops(&ns->ns, &samspaces_lkm_ipcns_ops, CLONE_NEWIPC);
 	refcount_set(samspaces_lkm_ipcns_refcount(ns), 1);
 	/* same ownership rule as the fake pid namespace, see samspaces_lkm_pidns_create */
-	samspaces_lkm_ipcns_set_user_ns(ns, samspaces_lkm_task_cred(current)->user_ns);
+	samspaces_lkm_ipcns_set_user_ns(ns, user_ns);
 	samspaces_lkm_get_user_ns(samspaces_lkm_ipcns_user_ns(ns));
 	samspaces_lkm_ipcns_trace("create", ns);
 	samspaces_lkm_ns_ptr(ns, SAMSPACES_LKM_F_IPC_NS_UCOUNTS, struct ucounts) = NULL;

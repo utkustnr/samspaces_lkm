@@ -273,6 +273,7 @@ struct samspaces_lkm_ksym {
 bool samspaces_lkm_text_patch_ready(void);
 
 /* with USER_NS off current_user_ns() is &init_user_ns, resolve it */
+struct user_namespace *samspaces_lkm_task_user_ns(const struct task_struct *task);
 struct user_namespace *samspaces_lkm_current_user_ns(void);
 
 /* get_user_ns() returns &init_user_ns when USER_NS is off */

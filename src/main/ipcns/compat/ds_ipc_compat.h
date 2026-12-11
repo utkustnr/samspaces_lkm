@@ -42,6 +42,7 @@ void samspaces_lkm_task_ipc_deferred_run(void);
 
 struct sem_undo_list;
 struct ipc_namespace;
+int samspaces_lkm_copy_semundo(unsigned long clone_flags, struct task_struct *tsk);
 void samspaces_lkm_exit_sem(struct task_struct *tsk);
 void samspaces_lkm_exit_sem_ns(struct task_struct *tsk, struct ipc_namespace *ns);
 void samspaces_lkm_exit_shm(struct task_struct *tsk);

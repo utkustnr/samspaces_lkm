@@ -2323,7 +2323,12 @@ int samspaces_lkm_copy_semundo(unsigned long clone_flags, struct task_struct *ts
 		if (error)
 			return error;
 		refcount_inc(&undo_list->refcnt);
-		samspaces_lkm_task_undo_list_set(tsk, undo_list);
+		error = samspaces_lkm_task_undo_list_set(tsk, undo_list);
+		if (error) {
+			if (refcount_dec_and_test(&undo_list->refcnt))
+				kfree(undo_list);
+			return error;
+		}
 	} else
 		samspaces_lkm_task_undo_list_set(tsk, NULL);
 

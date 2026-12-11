@@ -143,7 +143,9 @@ bool samspaces_lkm_pidns_is_ours(struct pid_namespace *ns)
 	return found;
 }
 
-__nocfi noinline struct pid_namespace *samspaces_lkm_pidns_create(struct pid_namespace *parent)
+__nocfi noinline struct pid_namespace *
+samspaces_lkm_pidns_create(struct pid_namespace *parent,
+			   struct user_namespace *user_ns)
 {
 	struct samspaces_lkm_pidns_entry *e;
 	struct pid_namespace *ns;
@@ -152,6 +154,8 @@ __nocfi noinline struct pid_namespace *samspaces_lkm_pidns_create(struct pid_nam
 
 	if (!parent)
 		parent = &init_pid_ns;
+	if (!user_ns)
+		user_ns = samspaces_lkm_current_user_ns();
 
 	level = samspaces_lkm_pidns_level(parent) + 1;
 	if (level > MAX_PID_NS_LEVEL - 1)
@@ -185,7 +189,7 @@ __nocfi noinline struct pid_namespace *samspaces_lkm_pidns_create(struct pid_nam
 	 * kernel destroy path, and the userns module clears this field before it
 	 * releases a user namespace.
 	 */
-	samspaces_lkm_pidns_set_user_ns(ns, samspaces_lkm_task_cred(current)->user_ns);
+	samspaces_lkm_pidns_set_user_ns(ns, user_ns);
 	samspaces_lkm_pidns_set_ucounts(ns, NULL);
 	samspaces_lkm_pidns_set_pid_allocated(ns, PIDNS_ADDING);
 
@@ -226,7 +230,7 @@ struct pid_namespace *samspaces_lkm_pidns_create_for_current(void)
 	if (!samspaces_lkm_pidns_is_ours(parent))
 		parent = &init_pid_ns;
 
-	return samspaces_lkm_pidns_create(parent);
+	return samspaces_lkm_pidns_create(parent, samspaces_lkm_current_user_ns());
 }
 
 struct pid_namespace *samspaces_lkm_pidns_get(struct pid_namespace *ns)
@@ -240,6 +244,35 @@ void samspaces_lkm_pidns_put(struct pid_namespace *ns)
 {
 	if (ns && ns != &init_pid_ns && !refcount_dec_not_one(samspaces_lkm_pidns_refcount(ns)))
 		samspaces_lkm_dbg("pidns %p refcount one not dropped\n", ns);
+}
+
+/* Reclaim a freshly created pid_namespace that failed before attachment. */
+void samspaces_lkm_pidns_destroy_unused(struct pid_namespace *ns)
+{
+	struct samspaces_lkm_pidns_entry *e;
+	unsigned long flags;
+	unsigned int inum;
+
+	if (!ns || ns == &init_pid_ns)
+		return;
+
+	spin_lock_irqsave(&samspaces_lkm_pidns_lock, flags);
+	e = samspaces_lkm_pidns_entry_of(ns);
+	if (e) {
+		list_del_init(&e->node);
+		atomic_dec(&samspaces_lkm_pidns_cnt);
+	}
+	spin_unlock_irqrestore(&samspaces_lkm_pidns_lock, flags);
+
+	if (!e)
+		return;
+	kfree(e);
+
+	inum = samspaces_lkm_pidns_ns(ns)->inum;
+	if (inum)
+		samspaces_lkm_ks.proc_free_inum(inum);
+	idr_destroy(samspaces_lkm_pidns_idr(ns));
+	kmem_cache_free(samspaces_lkm_pidns_cachep, ns);
 }
 
 struct pid_namespace *samspaces_lkm_pidns_task_for_children(struct task_struct *task)
