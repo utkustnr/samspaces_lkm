@@ -311,8 +311,16 @@ static inline void samspaces_lkm_pidns_set_reboot(struct pid_namespace *ns, int 
 /* ipc side, refuses to load when the target kernel has no locked unmap entry */
 int samspaces_lkm_munmap_init(void);
 
-/* reached indirectly so the entry needs a bti landing pad on a real device */
+/*
+ * reached indirectly so the entry needs a BTI landing pad when built against a
+ * non-BTI KDIR; when CONFIG_ARM64_BTI_KERNEL=y Kbuild already compiles every
+ * function with pac-ret+bti and target("branch-protection=bti") would strip PAC
+ */
+#ifdef CONFIG_ARM64_BTI_KERNEL
+#define SAMSPACES_LKM_ENTRY
+#else
 #define SAMSPACES_LKM_ENTRY __attribute__((target("branch-protection=bti")))
+#endif
 
 #define samspaces_lkm_info(fmt, ...) pr_info("[I] [" SAMSPACES_LKM_TAG "] " fmt, ##__VA_ARGS__)
 #define samspaces_lkm_warn(fmt, ...) pr_warn("[W] [" SAMSPACES_LKM_TAG "] " fmt, ##__VA_ARGS__)
@@ -382,11 +390,9 @@ static inline int samspaces_lkm_patch_write(void *dst, unsigned long val)
  * form the kernel takes
  */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
-#define SAMSPACES_LKM_STR(_x)	#_x
-#define SAMSPACES_LKM_GKI_NS(_ns)	ANDROID_GKI_##_ns
 #define SAMSPACES_LKM_IMPORT_NS(_ns)                                               \
 	MODULE_IMPORT_NS(#_ns);                                                \
-	MODULE_IMPORT_NS(SAMSPACES_LKM_STR(SAMSPACES_LKM_GKI_NS(_ns)))
+	MODULE_IMPORT_NS("ANDROID_GKI_" #_ns)
 #else
 #define SAMSPACES_LKM_IMPORT_NS(_ns)	MODULE_IMPORT_NS(_ns)
 #endif

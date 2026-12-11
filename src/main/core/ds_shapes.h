@@ -26,14 +26,15 @@
 
 /*
  * ns_common::stashed is an atomic_long_t up to 6.6 and a struct dentry * from
- * 6.12, same size in both, and it is the first member of the struct on every
- * kernel we build for (checked on 5.10, 5.15, 6.1, 6.6 and 6.12). reading and
- * writing the first word therefore serves both layouts, and no call site has to
- * know which kernel it is on.
+ * 6.12; on 6.18 ns_type moved before stashed so access ->stashed directly.
  */
 static inline unsigned long samspaces_lkm_ns_stashed_raw(const struct ns_common *ns)
 {
-	return READ_ONCE(*(const unsigned long *)ns);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	return (unsigned long)READ_ONCE(ns->stashed);
+#else
+	return (unsigned long)atomic_long_read(&ns->stashed);
+#endif
 }
 
 static inline bool samspaces_lkm_ns_stashed(const struct ns_common *ns)
@@ -48,7 +49,11 @@ static inline void *samspaces_lkm_ns_stash_ptr(const struct ns_common *ns)
 
 static inline void samspaces_lkm_ns_stash_clear(struct ns_common *ns)
 {
-	WRITE_ONCE(*(unsigned long *)ns, 0);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	WRITE_ONCE(ns->stashed, NULL);
+#else
+	atomic_long_set(&ns->stashed, 0);
+#endif
 }
 
 /*

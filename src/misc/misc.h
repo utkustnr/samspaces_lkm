@@ -15,8 +15,12 @@
 
 #define SAMSPACES_DEVTMPFS_TAG "samspaces_devtmpfs"
 
-/* reached indirectly so hook entries need a BTI landing pad on BTI-enabled kernels */
+/* reached indirectly so hook entries need a BTI landing pad on non-BTI KDIRs */
+#ifdef CONFIG_ARM64_BTI_KERNEL
+#define SAMSPACES_DEVTMPFS_ENTRY
+#else
 #define SAMSPACES_DEVTMPFS_ENTRY __attribute__((target("branch-protection=bti")))
+#endif
 
 #define samspaces_devtmpfs_info(fmt, ...) pr_info("[" SAMSPACES_DEVTMPFS_TAG "] " fmt, ##__VA_ARGS__)
 #define samspaces_devtmpfs_warn(fmt, ...) pr_warn("[" SAMSPACES_DEVTMPFS_TAG "] " fmt, ##__VA_ARGS__)

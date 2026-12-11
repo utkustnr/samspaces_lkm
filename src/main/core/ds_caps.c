@@ -167,6 +167,8 @@ static unsigned int samspaces_lkm_caps_parse_version(void)
 
 	if (sscanf(utsname()->release, "%u.%u.%u", &major, &minor, &patch) < 2)
 		return 0;
+	if (patch > 255)
+		patch = 255;
 	return SAMSPACES_LKM_VERSION(major, minor, patch);
 }
 
@@ -194,14 +196,12 @@ int samspaces_lkm_caps_init(void)
 	 */
 	caps->perm_takes_idmap = idmap_none != NULL ||
 				 caps->version >= SAMSPACES_LKM_VERSION(6, 3, 0);
-	caps->idmap_none = idmap_none ? idmap_none :
-					       (void *)samspaces_lkm_ks.init_user_ns;
-	/*
-	 * do_mmap gained vm_flags in the same generation that moved the locked
-	 * unmap entry to do_vmi_munmap, so the symbol answers this one and the
-	 * version is not consulted.
-	 */
-	caps->mmap_takes_vm_flags = samspaces_lkm_sym("do_vmi_munmap") != 0;
+	/* never pass init_user_ns as struct mnt_idmap * on >= 6.3 kernels */
+	caps->idmap_none = caps->perm_takes_idmap ?
+				   idmap_none :
+				   (void *)samspaces_lkm_ks.init_user_ns;
+	/* do_mmap gained its vm_flags argument in 6.6 (do_vmi_munmap landed in 6.3) */
+	caps->mmap_takes_vm_flags = caps->version >= SAMSPACES_LKM_VERSION(6, 6, 0);
 	caps->has_ns_count = caps->version >= SAMSPACES_LKM_VERSION(5, 15, 0);
 	caps->ctl_takes_table = caps->version < SAMSPACES_LKM_VERSION(6, 12, 0);
 

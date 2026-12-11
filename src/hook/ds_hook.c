@@ -42,16 +42,26 @@ MODULE_PARM_DESC(degrade,
  */
 void ds_hook_policy_apply(void)
 {
+	if (ds_hook_mode > DS_HOOK_KPROBE_ONLY)
+		ds_hook_mode = DS_HOOK_AUTO;
+
 	if (ds_hook_mode == DS_HOOK_AUTO) {
 		unsigned long sym = hk_resolve("rkp_started");
 		u8 started = 0;
 
-		if (sym && hk_addr_valid(sym) &&
-		    !copy_from_kernel_nofault(&started, (const void *)sym,
-					      sizeof(started)) &&
-		    started) {
+		if ((sym && hk_addr_valid(sym) &&
+		     !copy_from_kernel_nofault(&started, (const void *)sym,
+					       sizeof(started)) &&
+		     started) ||
+		    hk_resolve("uh_call") || hk_resolve("rkp_init")) {
 			ds_hook_mode = DS_HOOK_KPROBE_ONLY;
 			ds_hook_info("Samsung RKP active, forcing kprobe route\n");
+		} else if (!hk_resolve("_text") || !hk_resolve("_end") ||
+			   !hk_resolve("kimage_voffset") ||
+			   !hk_resolve("vmalloc_to_pfn") ||
+			   !hk_resolve("__set_fixmap")) {
+			ds_hook_mode = DS_HOOK_KPROBE_ONLY;
+			ds_hook_info("text patch primitives missing, forcing kprobe route\n");
 		}
 	}
 	ds_hook_info("policy: route=%u degrade=%d\n", ds_hook_mode,

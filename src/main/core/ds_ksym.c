@@ -56,8 +56,14 @@ __nocfi noinline int samspaces_lkm_ksym_init(void)
 {
 	ds_compat_bind(samspaces_lkm_syms, ARRAY_SIZE(samspaces_lkm_syms));
 
-	overflowgid = samspaces_lkm_ks.overflowgid_addr ?
-		      *samspaces_lkm_ks.overflowgid_addr : DEFAULT_OVERFLOWGID;
+	overflowgid = DEFAULT_OVERFLOWGID;
+	if (samspaces_lkm_ks.overflowgid_addr) {
+		int gid = DEFAULT_OVERFLOWGID;
+
+		if (!copy_from_kernel_nofault(&gid, samspaces_lkm_ks.overflowgid_addr,
+					      sizeof(gid)))
+			overflowgid = gid;
+	}
 
 	if (samspaces_lkm_verbose) {
 		unsigned long raw_text = kallrecon_klp("_text");
@@ -71,7 +77,7 @@ __nocfi noinline int samspaces_lkm_ksym_init(void)
 
 	if (!samspaces_lkm_ks.proc_alloc_inum || !samspaces_lkm_ks.proc_free_inum ||
 	    !samspaces_lkm_ks.disable_pid_allocation || !samspaces_lkm_ks.group_send_sig_info ||
-	    !samspaces_lkm_ks.kernel_wait4) {
+	    !samspaces_lkm_ks.kernel_wait4 || !samspaces_lkm_ks.init_user_ns) {
 		samspaces_lkm_err("required thunks unresolved\n");
 		return -ENODATA;
 	}
