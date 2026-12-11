@@ -247,7 +247,7 @@ void samspaces_lkm_pidns_put(struct pid_namespace *ns)
 }
 
 /* Reclaim a freshly created pid_namespace that failed before attachment. */
-void samspaces_lkm_pidns_destroy_unused(struct pid_namespace *ns)
+__nocfi noinline void samspaces_lkm_pidns_destroy_unused(struct pid_namespace *ns)
 {
 	struct samspaces_lkm_pidns_entry *e;
 	unsigned long flags;

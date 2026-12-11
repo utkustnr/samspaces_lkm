@@ -837,7 +837,8 @@ SAMSPACES_LKM_ENTRY __nocfi noinline void samspaces_lkm_do_exit_wrap(long code)
 	ds_hook_leave(&samspaces_lkm_do_exit_hook);
 }
 
-static void samspaces_lkm_nsproxy_switch(struct task_struct *p, struct nsproxy *new)
+static __nocfi noinline void samspaces_lkm_nsproxy_switch(struct task_struct *p,
+							  struct nsproxy *new)
 {
 	if (samspaces_lkm_ks.switch_task_namespaces)
 		samspaces_lkm_ks.switch_task_namespaces(p, new);
@@ -1005,6 +1006,7 @@ static int samspaces_lkm_cn_copy_semundo(unsigned long flags,
 	if (!(flags & CLONE_SYSVSEM) || (flags & CLONE_NEWIPC) ||
 	    samspaces_lkm_skip_sysvipc ||
 	    samspaces_lkm_caps.sysvipc.owner != SAMSPACES_LKM_MODULE ||
+	    !samspaces_lkm_ks.switch_task_namespaces ||
 	    !samspaces_lkm_gate_allow())
 		return 0;
 	ret = samspaces_lkm_copy_semundo(flags, tsk);
@@ -1101,6 +1103,7 @@ __nocfi noinline int samspaces_lkm_cn_wrap(unsigned long flags, struct task_stru
 		priv = samspaces_lkm_cnn_direct(0, tsk, user_ns,
 					    samspaces_lkm_task_fs(tsk));
 		if (IS_ERR(priv)) {
+			samspaces_lkm_nsproxy_switch(tsk, NULL);
 			samspaces_lkm_pidns_destroy_unused(new_pid);
 			samspaces_lkm_ipcns_put(new_ipc);
 			return PTR_ERR(priv);
