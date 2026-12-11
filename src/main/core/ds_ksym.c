@@ -11,6 +11,7 @@
 #include <linux/pid_namespace.h>
 #include <linux/sched/signal.h>
 #include <linux/nsproxy.h>
+#include <linux/uaccess.h>
 
 #include "ds.h"
 #include "ds_shapes.h"

@@ -1030,6 +1030,7 @@ static void shm_add_rss_swap(struct shmid_kernel *shp,
 		*rss_add += pages_per_huge_page(h) * mapping->nrpages;
 	} else {
 		/* avoid unverified SHMEM_I(inode) negative-offset spinlock across vendor KMI */
+		(void)swp_add;
 		*rss_add += inode->i_mapping->nrpages;
 	}
 }

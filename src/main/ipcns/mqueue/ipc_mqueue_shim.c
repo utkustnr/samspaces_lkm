@@ -527,7 +527,8 @@ int samspaces_lkm_mqueue_shim_init(void)
 	    !samspaces_lkm_ks.path_put || !samspaces_lkm_ks.mnt_want_write ||
 	    !samspaces_lkm_ks.mnt_drop_write || !samspaces_lkm_ks.wake_q_add_safe ||
 	    !samspaces_lkm_ks.wake_up_q || !samspaces_lkm_ks.vfs_unlink ||
-	    !samspaces_lkm_ks.inode_permission) {
+	    !samspaces_lkm_ks.inode_permission ||
+	    (samspaces_lkm_caps.perm_takes_idmap && !samspaces_lkm_caps.idmap_none)) {
 		samspaces_lkm_warn("mqueue shim: required VFS/wake helpers missing, POSIX mqueue disabled\n");
 		return -ENODATA;
 	}
